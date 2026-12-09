@@ -1,0 +1,7 @@
+* text=auto
+*.png binary
+*.pdf binary
+# Notebook outputs can contain raw loan-level rows, so they are stripped on commit.
+# The filter is defined in .git/config; see README "Notebooks" for setup.
+*.ipynb filter=nbstripout
+*.ipynb diff=ipynb

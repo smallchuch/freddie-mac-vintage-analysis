@@ -1,0 +1,34 @@
+# --- Data: never committed (Freddie Mac terms forbid redistributing loan-level data).
+# Real data lives outside the repo at $FREDDIE_DATA_DIR. The local data/ folder is
+# only a fallback and keeps its empty skeleton.
+data/**
+!data/**/
+!data/**/.gitkeep
+*.parquet
+*.zip
+sample_*.txt
+historical_data*.txt
+
+# --- Local-only files
+.env
+user_guide.pdf
+*.exe
+.backup_*/
+
+# --- Python / tooling
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+.ipynb_checkpoints/
+
+# --- Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
