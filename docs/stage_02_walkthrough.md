@@ -85,21 +85,23 @@ pass 100%.
 ### Right truncation
 
 The data stops at a fixed date, so a 2016 vintage has been watched for far fewer months than a
-2006 vintage. Each vintage's curve stops at its last observed MOB (the highest `last_mob` of any
-loan in it). Beyond that the curve is blank, not flat, because "not observed yet" is different
+2006 vintage. Each vintage's curve stops at the last MOB at which every loan in it has been
+observed: the youngest loan's age at the data cut-off (smallest `cutoff_mob`; see decision 1
+below, settled in stage 03). Beyond that the curve is blank, not flat, because "not observed yet" is different
 from "no more defaults". This is also why vintages are compared at **fixed ages** (MOB 12, 24,
 36, 60), never at the end of their curves (`rates_at_fixed_mobs`).
 
-### Marginal rate (proposed, not yet in the notebook)
+### Marginal rate and hazard rate
 
 `marginal_rate` gives the month-by-month increase in the cumulative curve: the share of the
 original vintage that defaults in month m. The peak shows the age at which defaults are most
-frequent. See decision 4 below for the alternative.
+frequent. `hazard_rate` divides the same month's defaults by the loans still at risk at the start
+of the month instead (decision 4 below).
 
 ## 3. What comes out
 
 - `data/processed/vintage_curves.parquet`: one row per vintage x observed MOB with
-  `n_loans`, `cum_default_rate`, `cum_prepay_rate`, `marginal_default_rate`.
+  `n_loans`, `cum_default_rate`, `cum_prepay_rate`, `marginal_default_rate`, `default_hazard_rate`.
 - `outputs/tables/fixed_mob_cum_default.csv` and `fixed_mob_cum_prepay.csv`: one row per
   vintage, columns `mob_12` ... `mob_60`.
 
@@ -109,12 +111,15 @@ rebuild the curves from loan tables already saved.
 ## 4. Doubtful points and decisions to make
 
 These are not changed in the code unless noted. Each is a choice you should be able to defend.
+Items 1, 3, 4 and 7 were settled on 2026-12-10; the reasoning is in `docs/stage_03_walkthrough.md`,
+section 6.
 
 1. **Truncation horizon uses the oldest loan in the vintage.** Loans in one quarter have first
    payment dates a few months apart, so in a vintage's last one or two MOBs only part of the
    vintage has actually been observed, and the curve's final points are slightly understated.
    A stricter horizon is the age at the data cut-off of the youngest loan in the vintage. Small
    effect; matters only at the tail of young vintages.
+   **Settled: switched to the youngest loan's age (`cutoff_mob`, added in stage 01).**
 2. **Censored loans stay in the denominator.** A loan removed by code 16 or 96 can no longer
    default in our data, so it slightly lowers later rates. About 90 loans a year, so immaterial,
    but it is the difference between this simple count-based estimate and a formal
@@ -123,15 +128,19 @@ These are not changed in the code unless noted. Each is a choice you should be a
    loans, but not always. Worth checking how many code 15 loans were never 90+ DPD first.
    Code 16 loans (re-performing) were usually seriously late before, so they are mostly already
    defaults under the 90+ rule; the censor flag only applies if they were not.
+   **Settled: code 15 stays a default (Basel / APS 220 "sold at a material credit-related loss");
+   stage 01 writes `loss_code_check_<year>.csv` to size it.**
 4. **Marginal rate definition.** The proposed version is unconditional (share of the original
    book). The hazard rate instead divides by loans still at risk at the start of the month. The
    hazard rises as the book prepays away even if risk per borrower is flat; pick one and say why.
+   **Settled: unconditional stays the baseline, hazard saved alongside as `default_hazard_rate`.**
 5. **Status `XX` (not available) is treated as not delinquent.**
 6. **Count-weighted only.** A UPB-weighted curve (default by balance, not by loan) is in
    plan.md as a second view and is not built yet.
 7. **Notebook 01 saves the loan table without `loan_id`** (`summarise_loans` puts it in the
    index and the save uses `index=False`). The pipeline keeps it (`reset_index` before saving).
    Stage 02 does not need it, but later joins to origination traits (stage 03) will.
+   **Settled: kept; notebook 01 now saves it too.**
 8. **Notebook 02 housekeeping.** Cell 18 uses `default_rate` before cell 19 defines it (runs
    only out of order); cells 15 and 16 are duplicates; `sys.path` points at the retired
    `C:\Dev\CreditRiskLearning` folder (use `Path.cwd().parent / "src"` as notebook 01 does);

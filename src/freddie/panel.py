@@ -252,6 +252,72 @@ def summarise_loans(df):
     return loan_table
 
 
+def add_cutoff_mob(loan_table, df):
+    """Add ``cutoff_mob``: the age each loan would be at the data cut-off. (Written by AI)
+
+    The cut-off is the last reporting month in this year's performance file. A loan that paid
+    off at MOB 20 has ``last_mob`` 20, but if the data runs for another 70 months its
+    ``cutoff_mob`` is 90. Stage 02 uses the SMALLEST ``cutoff_mob`` in a vintage (the youngest
+    loan) as the point where the vintage's curve stops (decision 2026-12-10).
+
+    Worked out from each loan's last row: its MOB there plus the months from that row's
+    period to the cut-off.
+
+    Parameters
+    ----------
+    loan_table : pandas.DataFrame
+        One row per loan, indexed by ``loan_id`` (from ``summarise_loans``).
+    df : pandas.DataFrame
+        Loan-month panel with ``loan_id``, ``period`` (YYYYMM) and ``mob``.
+
+    Returns
+    -------
+    pandas.DataFrame
+        ``loan_table`` with an integer ``cutoff_mob`` column.
+    """
+    cutoff = pd.to_datetime(df["period"].max(), format="%Y%m")
+    last_rows = df.sort_values(["loan_id", "mob"]).groupby("loan_id")[["period", "mob"]].last()
+    last_period = pd.to_datetime(last_rows["period"], format="%Y%m")
+    months_to_cutoff = (cutoff.year - last_period.dt.year) * 12 + (cutoff.month - last_period.dt.month)
+
+    loan_table["cutoff_mob"] = (last_rows["mob"] + months_to_cutoff).astype(int)
+    return loan_table
+
+
+def loss_code_exits_without_90dpd(df):
+    """For each loss-type zero balance code, how many loans left with it WITHOUT ever being 90+.
+
+    Check agreed 2026-12-10 (stage 02 open item 3). Code 15 (note sale, mostly non-performing
+    loan sales) counts as default, following the Basel / APS 220 trigger "sold at a material
+    credit-related economic loss". For most such loans it makes no difference, because they were
+    already 90+ DPD (or RA) earlier and defaulted then. This counts the ones where the code ALONE
+    made them a default, so the choice can be sized and defended.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Loan-month panel with ``loan_id``, ``current_dlq_status`` and ``zero_balance_code``.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per code in ``DEFAULT_ZBC``: ``n_loans`` that exited with it and
+        ``n_never_90dpd``, those never 90+ DPD or RA before.
+    """
+    status = df["current_dlq_status"].astype(str)
+    dlq_trigger = (status.str.isdigit() & (status >= "03")) | (status == "RA")
+    ever_90 = set(df.loc[dlq_trigger, "loan_id"])
+
+    exits = df.loc[df["zero_balance_code"].isin(DEFAULT_ZBC), ["loan_id", "zero_balance_code"]]
+    exits = exits.drop_duplicates("loan_id").assign(never_90dpd=lambda x: ~x["loan_id"].isin(ever_90))
+
+    out = exits.groupby(exits["zero_balance_code"].astype(str))["never_90dpd"].agg(["size", "sum"])
+    out = out.reindex(DEFAULT_ZBC, fill_value=0).astype(int)
+    out.columns = ["n_loans", "n_never_90dpd"]
+    out.index.name = "zero_balance_code"
+    return out
+
+
 def build_panel(perf_df, orig_df):
     """Run every stage 01 step in order for one year. (Written by AI)
 
@@ -279,5 +345,6 @@ def build_panel(perf_df, orig_df):
     df = censor_flag(df)
 
     loan_table = summarise_loans(df)
+    loan_table = add_cutoff_mob(loan_table, df)
 
     return df, loan_table

@@ -69,8 +69,8 @@ Setting up a new machine (e.g. a laptop):
    `data/interim/`, `data/processed/` and `data/dashboard/`:
 
    ```bash
-   uv run python pipeline/run_all_years.py                 # stages 01-02, all years
-   uv run python pipeline/run_all_years.py --stages 02     # curves only, from saved loan tables
+   uv run python pipeline/run_all_years.py                 # stages 01-03, all years
+   uv run python pipeline/run_all_years.py --stages 02 03  # curves only, from saved loan tables
    ```
 
 Optional: to keep the data somewhere else, copy `.env.example` to `.env` and set
