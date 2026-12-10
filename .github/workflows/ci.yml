@@ -15,6 +15,10 @@ jobs:
           python-version: "3.11"
       - name: Install
         run: uv sync --locked
+      - name: requirements.txt matches uv.lock
+        run: |
+          uv export --format requirements-txt --no-hashes --no-emit-project --quiet -o requirements.txt
+          git diff --exit-code requirements.txt
       - name: Lint
         run: uv run ruff check .
       - name: Notebooks have no outputs

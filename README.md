@@ -24,11 +24,24 @@ outputs/         figures and tables
 Requires [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
 ```bash
-uv sync                      # creates .venv with Python 3.11 + all deps
+uv sync                      # creates .venv with Python 3.11 + all deps (incl. notebook packages)
 uv run pytest                # tests
 uv run ruff check .          # lint
-uv run jupyter lab           # or select .venv as the kernel in VS Code
 ```
+
+For the notebooks in VS Code, pick `.venv` as the kernel. For a browser instead, run
+`uv run --with jupyterlab jupyter lab`.
+
+Dependencies live in `pyproject.toml` and are pinned in `uv.lock`. Add a package with
+`uv add <pkg>` (or `uv add --group notebooks <pkg>` for one only the notebooks use).
+`requirements.txt` is generated from the lock for tools that want pip
+(`pip install -r requirements.txt`); never edit it by hand. After changing dependencies, run
+
+```bash
+uv export --format requirements-txt --no-hashes --no-emit-project -o requirements.txt
+```
+
+CI fails if `requirements.txt` is out of step with `uv.lock`.
 
 ## Data
 
