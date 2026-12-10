@@ -3,6 +3,11 @@ orig and perf files, and the zero balance code lists that define default, prepay
 import os
 from pathlib import Path
 
+# YEARS AND REPORTING CHOICES
+
+YEARS = [2006, 2007, 2010, 2016]   # origination years in the sample (pre-GFC, peak, post, normal)
+FIXED_MOBS = [12, 24, 36, 60]      # ages at which vintages are compared (stage 02)
+
 # PATHING
 
 # Project root found from this file's location (src/freddie/config.py -> parents[2]),
@@ -26,6 +31,7 @@ RAW_DIR = Path(os.environ.get("FREDDIE_RAW_DIR") or DATA_DIR / "raw").expanduser
 INTERIM_DIR = DATA_DIR / "interim"
 PROCESSED_DIR = DATA_DIR / "processed"
 DASHBOARD_DIR = DATA_DIR / "dashboard"
+TABLES_DIR = PROJECT_ROOT / "outputs" / "tables"   # small aggregate tables, safe to share
 
 # COLUMNS HEADERS
 
