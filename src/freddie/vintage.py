@@ -11,18 +11,22 @@ The core measure is the cumulative incidence of an event for a vintage (notebook
 - ``N`` counts EVERY loan originated in the vintage: defaulted, prepaid, censored and open.
 - A loan only counts toward its FIRST event. A loan that prepaid can never default afterwards,
   so prepayment is a competing risk that stays in the denominator, not a reason to drop the loan.
-- Each vintage's curve stops at the last MOB the vintage has been observed for (right truncation).
+- Each vintage's curve stops at the last MOB at which EVERY loan in it has been observed
+  (right truncation, decided 2026-12-10: the youngest loan's age at the data cut-off).
 
 Grid layout used throughout: rows = MOB (0, 1, 2, ...), columns = vintage (``"2007Q1"``, ...).
+
+Every function takes a ``cohort`` argument, ``"vintage"`` by default. Stage 03 passes another
+column (origination year + segment band) and gets exactly the same maths one level down.
 """
 
 import numpy as np
 
-LOAN_TABLE_COLUMNS = ["vintage", "last_mob", "first_event", "event_mob"]
+LOAN_TABLE_COLUMNS = ["vintage", "last_mob", "cutoff_mob", "first_event", "event_mob"]
 EVENTS = ["default", "prepaid", "censored"]
 
 
-def loans_per_vintage(loan_table):
+def loans_per_vintage(loan_table, cohort="vintage"):
     """Denominator N: number of loans originated in each vintage.
 
     Counts every loan, whatever happened to it (default, prepaid, censored or still open).
@@ -34,25 +38,31 @@ def loans_per_vintage(loan_table):
     pandas.Series
         Loan count indexed by vintage.
     """
-    return loan_table.groupby("vintage").size()
+    return loan_table.groupby(cohort).size()
 
 
-def observed_mob_per_vintage(loan_table):
-    """Truncation horizon: the last MOB each vintage has been observed for.
+def observed_mob_per_vintage(loan_table, cohort="vintage"):
+    """Truncation horizon: the last MOB at which every loan in the vintage has been observed.
 
-    Taken as the highest ``last_mob`` of any loan in the vintage, i.e. the age of the
-    longest-surviving loan at the data cut-off. Young vintages (2016) have short horizons,
-    which is why vintages must be compared at fixed MOBs, not at their end points.
+    DECISION (2026-12-10, stage 02 open item 2): the horizon is the age of the YOUNGEST loan in
+    the vintage at the data cut-off, i.e. the smallest ``cutoff_mob``. It used to be the largest
+    ``last_mob`` (the OLDEST loan). Past the youngest loan's age, some loans in the denominator
+    have not been watched yet and cannot have defaulted, so the tail of the curve would be
+    understated. With year cohorts (stage 03) that blind zone is about 12 months wide.
+
+    ``cutoff_mob`` is the age the loan would be at the last reporting month in the data, even if
+    it paid off long before (stage 01, ``add_cutoff_mob``). ``last_mob`` can't be used for this:
+    a loan that prepaid early stops appearing, which says nothing about how far the data runs.
 
     Returns
     -------
     pandas.Series
-        Max observed MOB indexed by vintage.
+        Horizon MOB indexed by vintage.
     """
-    return loan_table.groupby("vintage")["last_mob"].max()
+    return loan_table.groupby(cohort)["cutoff_mob"].min()
 
 
-def event_counts_by_mob(loan_table, event, max_mob=None):
+def event_counts_by_mob(loan_table, event, max_mob=None, cohort="vintage"):
     """Numerator: how many loans had ``event`` as their first event, in each vintage x MOB.
 
     Parameters
@@ -68,18 +78,18 @@ def event_counts_by_mob(loan_table, event, max_mob=None):
     Returns
     -------
     pandas.DataFrame
-        Grid of counts, MOB 0..max_mob as rows, every vintage in the table as columns,
+        Grid of counts, MOB 0..max_mob as rows, every vintage (cohort) as columns,
         zero where nothing happened.
     """
     if max_mob is None:
         max_mob = int(loan_table["last_mob"].max())
-    vintages = sorted(loan_table["vintage"].unique())
+    vintages = sorted(loan_table[cohort].unique())
 
     hits = loan_table[loan_table["first_event"] == event]
     counts = (
-        hits.groupby(["vintage", hits["event_mob"].astype(int)])  # event_mob is float (NaN for open)
+        hits.groupby([cohort, hits["event_mob"].astype(int)])  # event_mob is float (NaN for open)
         .size()
-        .unstack(level="vintage", fill_value=0)
+        .unstack(level=cohort, fill_value=0)
     )
     return counts.reindex(index=range(0, max_mob + 1), columns=vintages, fill_value=0)
 
@@ -102,13 +112,13 @@ def truncate_to_observed(grid, horizon):
     return grid.where(mob <= max_mob, other=np.nan)
 
 
-def cumulative_rate(loan_table, event="default"):
+def cumulative_rate(loan_table, event="default", cohort="vintage"):
     """Cumulative incidence F(m) of ``event`` by vintage and MOB (notebook 02, eq. 1.1).
 
     Steps (as worked out in notebook 02, "count, fill, accumulate, divide"):
 
     1. Denominator: loans per vintage, ALL loans.
-    2. Max observed MOB per vintage, from ``last_mob``.
+    2. Horizon per vintage: youngest loan's age at the data cut-off (``cutoff_mob``).
     3. Numerator: loans whose ``first_event == event``, counted by vintage and ``event_mob``.
     4. Unstack vintages to columns (fill 0), reindex MOB 0..max (fill 0).
     5. Mask MOBs beyond each vintage's horizon.
@@ -121,9 +131,9 @@ def cumulative_rate(loan_table, event="default"):
     pandas.DataFrame
         MOB x vintage grid of rates between 0 and 1, NaN beyond the observed horizon.
     """
-    n_loans = loans_per_vintage(loan_table)
-    horizon = observed_mob_per_vintage(loan_table)
-    counts = event_counts_by_mob(loan_table, event)
+    n_loans = loans_per_vintage(loan_table, cohort)
+    horizon = observed_mob_per_vintage(loan_table, cohort)
+    counts = event_counts_by_mob(loan_table, event, cohort=cohort)
     counts = truncate_to_observed(counts, horizon)
     return counts.cumsum().div(n_loans, axis=1)
 
@@ -131,18 +141,77 @@ def cumulative_rate(loan_table, event="default"):
 def marginal_rate(cum_rate):
     """Unconditional marginal rate: share of the ORIGINAL vintage with the event in month m.
 
-    PROPOSED, NOT YET IN THE NOTEBOOK (plan.md lists "marginal default rate" for stage 02).
-    Defined as F(m) - F(m-1), so the monthly values add back up to the cumulative curve and
-    the peak shows the MOB when defaults are most frequent.
+    DECISION (2026-12-10, stage 02 open item 1): this is the dashboard's baseline marginal rate,
+    with ``hazard_rate`` saved alongside it.
 
-    The alternative is the hazard rate: events in month m / loans still at risk at the start
-    of month m (not yet defaulted, prepaid or censored). The hazard answers "how risky is a
-    surviving loan at this age" and rises when many loans have prepaid; this measure answers
-    "how much of the book defaults in this month". Pick one and write the decision down.
+    Defined as F(m) - F(m-1), so the monthly values add back up to the cumulative curve and the
+    peak shows the MOB when the book's defaults arrive. Answers "how much of what we lent
+    defaulted in this month?". It falls late in life partly because the book has prepaid away,
+    even if each remaining borrower is just as risky; ``hazard_rate`` separates that out.
     """
     marginal = cum_rate.diff()
     marginal.iloc[0] = cum_rate.iloc[0]  # first MOB: nothing before it to subtract
     return marginal
+
+
+def loans_at_risk(loan_table, max_mob=None, cohort="vintage"):
+    """Hazard denominator: loans still at risk at the START of each month, by vintage x MOB.
+
+    A loan is at risk in month m if nothing has happened to it before m and we are still
+    watching it at m:
+
+    - loans with an event (default, prepaid, censored) are at risk up to and INCLUDING their
+      event month (``event_mob >= m``): they can still default in the month they leave;
+    - open loans are at risk while observed (``last_mob >= m``).
+
+    Prepaid and censored loans drop out after they leave. That is the difference from the
+    unconditional rate, whose denominator never shrinks.
+
+    Returns
+    -------
+    pandas.DataFrame
+        MOB x vintage grid of counts.
+    """
+    if max_mob is None:
+        max_mob = int(loan_table["last_mob"].max())
+    vintages = sorted(loan_table[cohort].unique())
+
+    # Last month each loan is at risk: its event month, or its last observed month if open.
+    exit_mob = loan_table["event_mob"].fillna(loan_table["last_mob"]).astype(int)
+    exits = (
+        loan_table.assign(exit_mob=exit_mob)
+        .groupby([cohort, "exit_mob"])
+        .size()
+        .unstack(level=cohort, fill_value=0)
+        .reindex(index=range(0, max_mob + 1), columns=vintages, fill_value=0)
+    )
+    # At risk at m = loans whose exit month is m or later: a reverse running total of exits.
+    return exits[::-1].cumsum()[::-1]
+
+
+def hazard_rate(loan_table, event="default", cohort="vintage"):
+    """Hazard rate h(m): events in month m / loans still at risk at the start of month m.
+
+    DECISION (2026-12-10, stage 02 open item 1): saved alongside the unconditional marginal rate.
+
+    Example: 1,000 loans, 350 still alive at the start of MOB 40, 7 default in MOB 40.
+    Unconditional marginal = 7 / 1,000 = 0.7%. Hazard = 7 / 350 = 2.0%.
+
+    Answers "how risky is a borrower who has made it to this age?". This is what a PD model
+    estimates, and chaining hazards gives lifetime PD (the parked IFRS 9 work):
+    survival S(m) = product of (1 - h_all(k)) for k <= m. With few loans left at risk the hazard
+    gets noisy, so read it together with the at-risk count.
+
+    Returns
+    -------
+    pandas.DataFrame
+        MOB x vintage grid, NaN beyond the horizon or where no loans are at risk.
+    """
+    horizon = observed_mob_per_vintage(loan_table, cohort)
+    counts = event_counts_by_mob(loan_table, event, cohort=cohort)
+    at_risk = loans_at_risk(loan_table, max_mob=counts.index.max(), cohort=cohort)
+    hazard = counts.div(at_risk.where(at_risk > 0))
+    return truncate_to_observed(hazard, horizon)
 
 
 def rates_at_fixed_mobs(cum_rate, mobs=(12, 24, 36, 60)):

@@ -195,3 +195,38 @@ PERF_KEEP = [
 DEFAULT_ZBC = ['02', '03', '09', '15']
 PREPAY_ZBC  = ['01']
 CENSOR_ZBC  = ['16', '96']
+
+
+# STAGE 03: SEGMENTS (decisions agreed with Chuch, 2026-12-10; see docs/stage_03_walkthrough.md)
+
+# Band edges include their TOP value: LTV exactly 80 goes in "60-80", exactly 90 in "80-90",
+# matching how "up to 80%" lending policies are written. Edges are (upper limits, labels);
+# the last band has no upper limit.
+SCORE_BANDS = ([619, 679, 739], ["<620", "620-679", "680-739", "740+"])
+LTV_BANDS = ([60, 80, 90], ["<=60", "60-80", "80-90", ">90"])   # also used for CLTV
+DTI_BANDS = ([36, 43], ["<=36", "36-43", ">43"])
+
+# Freddie Mac writes "not available" as a number. Left alone, 9999 would land in the 740+ band.
+MISSING_CODES = {
+    "credit_score": 9999,
+    "orig_ltv": 999,
+    "orig_cltv": 999,
+    "orig_dti": 999,
+}
+UNKNOWN = "Unknown"
+
+# Readable labels for the one-letter origination codes (user guide). "9" means not available.
+CATEGORY_LABELS = {
+    "loan_purpose": {"P": "Purchase", "C": "Cash-out refi", "N": "No cash-out refi", "R": "Refi (unspecified)"},
+    "occupancy_status": {"P": "Owner occupied", "I": "Investor", "S": "Second home"},
+    "first_time_homebuyer": {"Y": "First home buyer", "N": "Not first home buyer"},
+    "channel": {"R": "Retail", "B": "Broker", "C": "Correspondent", "T": "TPO (unspecified)"},
+}
+
+TOP_N_STATES = 10        # the rest go in "Other"
+MIN_COHORT_SIZE = 300    # cohorts smaller than this are flagged (kept, not hidden)
+
+# COVID forbearance window. Loans on payment holidays were reported as delinquent, so 90+ DPD
+# "defaults" in this window are partly forbearance, not credit loss. Flagged, not removed.
+COVID_START = "2020-03"
+COVID_END = "2021-12"

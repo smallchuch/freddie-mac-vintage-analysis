@@ -3,7 +3,7 @@
 import pandas as pd
 import pytest
 
-from freddie.panel import build_panel, default_flagger, vintage_quarter
+from freddie.panel import build_panel, default_flagger, loss_code_exits_without_90dpd, vintage_quarter
 
 
 @pytest.fixture
@@ -68,3 +68,36 @@ def test_build_panel_first_events(perf, orig):
     assert loans.loc["F07Q20000003", "first_event"] == "open"
     assert loans.loc["F07Q30000004", "first_event"] == "default"
     assert loans.loc["F07Q30000004", "vintage"] == "2007Q3"
+
+
+def test_cutoff_mob_is_age_at_the_end_of_the_data_even_after_payoff(perf, orig):
+    # The data ends 200710. Loan 2 paid off at MOB 2 (200704) but would be 8 months old at the
+    # cut-off; loan 3 (first payment 200706) stops appearing at 200707 but would be 5.
+    _, loans = build_panel(perf, orig)
+    assert loans["cutoff_mob"].to_dict() == {
+        "F07Q10000001": 8,
+        "F07Q10000002": 8,
+        "F07Q20000003": 5,
+        "F07Q30000004": 2,
+    }
+    assert (loans["cutoff_mob"] >= loans["last_mob"]).all()
+
+
+def test_loss_code_check_counts_exits_that_were_never_90dpd():
+    rows = [
+        # loan 1: 90+ first, then sold (code 15): already a default before the sale
+        ("L1", "200701", "03", None),
+        ("L1", "200702", "04", "15"),
+        # loan 2: only 60 days late, then sold (code 15): the code alone makes it a default
+        ("L2", "200701", "02", None),
+        ("L2", "200702", "02", "15"),
+        # loan 3: short sale (code 03) without ever being 90+
+        ("L3", "200701", "00", "03"),
+        # loan 4: prepaid, not a loss code
+        ("L4", "200701", "00", "01"),
+    ]
+    df = pd.DataFrame(rows, columns=["loan_id", "period", "current_dlq_status", "zero_balance_code"])
+    check = loss_code_exits_without_90dpd(df)
+    assert check.loc["15"].tolist() == [2, 1]
+    assert check.loc["03"].tolist() == [1, 1]
+    assert check.loc["09"].tolist() == [0, 0]
