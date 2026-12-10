@@ -12,7 +12,8 @@ See [plan.md](plan.md) for the full plan, definitions and stage-by-stage checkli
 ```
 src/freddie/     pipeline code (config, load, panel, vintage, segments, export, plots)
 notebooks/       one notebook per stage, worked on 2007 first
-pipeline/        run_all_years.py: loops stages 00-04 over every year
+pipeline/        run_all_years.py: runs the finished stages over every year
+docs/            plain-English walkthroughs of each stage's logic
 tests/           pytest on small synthetic fixtures (no real loan data)
 dashboard/       stage 05
 outputs/         figures and tables
@@ -51,8 +52,13 @@ Setting up a new machine (e.g. a laptop):
    the user guide on the same page documents the file layouts). Either extract each zip to
    its own folder (`data/raw/sample_2006/sample_orig_2006.txt`, ...), extract the `.txt`
    files loose into `data/raw/`, or leave the zips as they are; the loader finds any of these.
-3. Run the notebooks or `pipeline/run_all_years.py`; Parquet outputs land in
-   `data/interim/`, `data/processed/` and `data/dashboard/`.
+3. Run the notebooks or the pipeline; Parquet outputs land in
+   `data/interim/`, `data/processed/` and `data/dashboard/`:
+
+   ```bash
+   uv run python pipeline/run_all_years.py                 # stages 01-02, all years
+   uv run python pipeline/run_all_years.py --stages 02     # curves only, from saved loan tables
+   ```
 
 Optional: to keep the data somewhere else, copy `.env.example` to `.env` and set
 `FREDDIE_DATA_DIR` (and `FREDDIE_RAW_DIR` if the zips live elsewhere).
