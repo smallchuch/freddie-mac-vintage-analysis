@@ -37,7 +37,7 @@ No `.env` is needed for this layout.
 
 ```
 data/
-├── raw/          sample_YYYY.zip (read straight from the zip)
+├── raw/          sample_YYYY/ extracted folders (or the sample_YYYY.zip files)
 ├── interim/      trimmed orig + perf Parquet per year   (stage 00)
 ├── processed/    loan-month panel + loan event table    (stage 01)
 └── dashboard/    small aggregate tables                 (stage 04)
@@ -46,10 +46,11 @@ data/
 Setting up a new machine (e.g. a laptop):
 
 1. `git clone https://github.com/smallchuch/freddie-mac-vintage-analysis` and `uv sync`.
-2. Copy `sample_2006.zip`, `sample_2007.zip`, `sample_2010.zip`, `sample_2016.zip` into
-   `data/raw/` (from your other machine, or download again from
+2. Put the 2006, 2007, 2010 and 2016 sample files in `data/raw/` (from your other machine, or download again from
    [Freddie Mac (Clarity)](https://www.freddiemac.com/research/datasets/sf-loanlevel-dataset);
-   the user guide on the same page documents the file layouts).
+   the user guide on the same page documents the file layouts). Either extract each zip to
+   its own folder (`data/raw/sample_2006/sample_orig_2006.txt`, ...), extract the `.txt`
+   files loose into `data/raw/`, or leave the zips as they are; the loader finds any of these.
 3. Run the notebooks or `pipeline/run_all_years.py`; Parquet outputs land in
    `data/interim/`, `data/processed/` and `data/dashboard/`.
 
