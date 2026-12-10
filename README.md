@@ -31,26 +31,30 @@ uv run jupyter lab           # or select .venv as the kernel in VS Code
 
 ## Data
 
-Raw data is **not** in this repo, and must never be committed: Freddie Mac's terms of use do not
-allow redistributing the loan-level files.
+Everything lives in this one folder: the data sits in `./data/`, which git ignores, so the
+loan-level files are never committed (Freddie Mac's terms do not allow redistributing them).
+No `.env` is needed for this layout.
 
-1. Register at [Freddie Mac (Clarity)](https://www.freddiemac.com/research/datasets/sf-loanlevel-dataset) and download
-   `sample_2006.zip`, `sample_2007.zip`, `sample_2010.zip`, `sample_2016.zip`.
-   The user guide on the same page
-   documents the file layouts.
-2. Put them in a data folder outside the repo, laid out like this:
+```
+data/
+├── raw/          sample_YYYY.zip (read straight from the zip)
+├── interim/      trimmed orig + perf Parquet per year   (stage 00)
+├── processed/    loan-month panel + loan event table    (stage 01)
+└── dashboard/    small aggregate tables                 (stage 04)
+```
 
-   ```
-   <FREDDIE_DATA_DIR>/
-   ├── raw/          sample_YYYY.zip (read straight from the zip)
-   ├── interim/      trimmed orig + perf Parquet per year   (stage 00)
-   ├── processed/    loan-month panel + loan event table    (stage 01)
-   └── dashboard/    small aggregate tables                 (stage 04)
-   ```
+Setting up a new machine (e.g. a laptop):
 
-3. Copy `.env.example` to `.env` and set `FREDDIE_DATA_DIR` to that folder.
-   `FREDDIE_RAW_DIR` can point `raw/` somewhere else if needed. With neither set,
-   the code falls back to `./data/` (gitignored).
+1. `git clone https://github.com/smallchuch/freddie-mac-vintage-analysis` and `uv sync`.
+2. Copy `sample_2006.zip`, `sample_2007.zip`, `sample_2010.zip`, `sample_2016.zip` into
+   `data/raw/` (from your other machine, or download again from
+   [Freddie Mac (Clarity)](https://www.freddiemac.com/research/datasets/sf-loanlevel-dataset);
+   the user guide on the same page documents the file layouts).
+3. Run the notebooks or `pipeline/run_all_years.py`; Parquet outputs land in
+   `data/interim/`, `data/processed/` and `data/dashboard/`.
+
+Optional: to keep the data somewhere else, copy `.env.example` to `.env` and set
+`FREDDIE_DATA_DIR` (and `FREDDIE_RAW_DIR` if the zips live elsewhere).
 
 ## Notebooks
 

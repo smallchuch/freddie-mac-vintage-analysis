@@ -9,10 +9,10 @@ from pathlib import Path
 # so the same code runs on any machine or drive (PC E:, laptop C:).
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
-# Data lives OUTSIDE the repo. Set FREDDIE_DATA_DIR (in your shell or in a .env file
+# Data lives in <project>/data/ (gitignored) by default. To keep it elsewhere set FREDDIE_DATA_DIR (in your shell or in a .env file
 # at the project root, see .env.example) to the folder that holds raw/, interim/,
 # processed/ and dashboard/. FREDDIE_RAW_DIR optionally points raw/ somewhere else.
-# With neither set, everything falls back to <project>/data/ (gitignored).
+# With neither set, everything uses <project>/data/.
 try:
     from dotenv import load_dotenv
 
