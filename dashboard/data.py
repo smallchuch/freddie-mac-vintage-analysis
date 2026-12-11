@@ -213,5 +213,17 @@ def mix_adjusted_curve(d, segment_type, year, mix_year):
     mix = d.segment_fixed[(d.segment_fixed["segment_type"] == segment_type) & (d.segment_fixed["year"] == mix_year)]
     w = mix.drop_duplicates("segment_value").set_index("segment_value")["share_of_year"].reindex(rates.columns).fillna(0)
     observed = rates.notna()
+    coverage = (observed * w).sum(axis=1) / w.sum()
     adj = (rates.fillna(0) * w).sum(axis=1) / (observed * w).sum(axis=1)
+    # at the tail only some bands are still observed; re-weighting over those few would spike the curve,
+    # so stop the adjusted curve once less than 95% of the target mix is observed
+    adj = adj.where(coverage >= 0.95)
     return adj.rename("cum_default_rate").reset_index()
+
+
+def mix_shares(d, segment_type, mix_year):
+    """``mix_year``'s share of loans in each band, as (label, share) pairs in band order."""
+    mix = d.segment_fixed[(d.segment_fixed["segment_type"] == segment_type) & (d.segment_fixed["year"] == mix_year)]
+    shares = mix.drop_duplicates("segment_value").set_index("segment_value")["share_of_year"]
+    order = [b for b in BAND_ORDER.get(segment_type, sorted(shares.index)) if b in shares.index]
+    return [(value_label(b, segment_type), float(shares[b])) for b in order]

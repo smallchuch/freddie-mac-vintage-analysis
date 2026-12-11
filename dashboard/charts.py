@@ -162,6 +162,8 @@ def curves_figure(d, years, colors, metric="cum_default_rate", x_mode="mob", mix
     }[metric]
     if mix:
         info += f"<br><br>Dashed: each vintage re-weighted to the {mix[1]} vintage's<br>{ddata.SEGMENT_LABELS.get(mix[0], mix[0])} mix. The gap to the solid line is the part<br>explained by who was lent to rather than when."
+        parts = [f"{lab} {sh:.0%}" for lab, sh in ddata.mix_shares(d, *mix)]
+        info += f"<br><br>{mix[1]} mix: " + "<br>".join(", ".join(parts[i:i + 4]) for i in range(0, len(parts), 4))
     if x_mode == "date":
         info += "<br><br>Shaded: GFC recession and COVID forbearance periods."
     else:
