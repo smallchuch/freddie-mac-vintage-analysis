@@ -117,7 +117,7 @@ def animated_vintage_curves(curves, years, colors, metric="cum_default_rate", mo
         margin=dict(l=70, r=140, t=40, b=110),
         updatemenus=[dict(
             type="buttons", showactive=False, direction="left", x=0.0, y=-0.32, xanchor="left", yanchor="top",
-            bgcolor=THEME["surface_2"], bordercolor=THEME["border"], font=dict(color=THEME["text"]),
+            bgcolor=THEME["accent"], bordercolor=THEME["accent"], font=dict(color="#ffffff", family=THEME["font"]),
             buttons=[
                 dict(label="▶ Play", method="animate",
                      args=[None, dict(frame=dict(duration=duration_ms, redraw=True), transition=dict(duration=0),
@@ -129,7 +129,7 @@ def animated_vintage_curves(curves, years, colors, metric="cum_default_rate", mo
         sliders=[dict(
             active=len(slider_steps) - 1, steps=slider_steps, x=0.22, len=0.78, y=-0.26, yanchor="top",
             currentvalue=dict(prefix="Vintage " if mode == "sequential" else "MOB ", font=dict(color=THEME["text_muted"])),
-            bgcolor=THEME["surface_2"], bordercolor=THEME["border"], activebgcolor=THEME["accent"],
+            bgcolor=THEME["accent_soft"], bordercolor=THEME["accent_soft"], activebgcolor=THEME["accent"],
             tickcolor=THEME["border"], font=dict(color=THEME["text_muted"]),
         )],
     )
@@ -171,12 +171,12 @@ def segment_bars(seg, segment_type, years, colors, order=None):
         legend=dict(orientation="h", y=1.08, x=1, xanchor="right", title_text="Vintage "),
         margin=dict(l=70, r=30, t=70, b=110),
         updatemenus=[dict(type="buttons", showactive=False, direction="left", x=0, y=-0.2, xanchor="left", yanchor="top",
-                          bgcolor=THEME["surface_2"], bordercolor=THEME["border"], font=dict(color=THEME["text"]),
+                          bgcolor=THEME["accent"], bordercolor=THEME["accent"], font=dict(color="#ffffff", family=THEME["font"]),
                           buttons=[dict(label="▶ Age the book", method="animate",
                                         args=[None, dict(frame=dict(duration=900, redraw=True), transition=dict(duration=600, easing="cubic-in-out"), fromcurrent=False)])])],
         sliders=[dict(active=mobs.index(start), x=0.25, len=0.75, y=-0.14, yanchor="top",
                       currentvalue=dict(prefix="MOB ", font=dict(color=THEME["text_muted"])),
-                      bgcolor=THEME["surface_2"], activebgcolor=THEME["accent"], bordercolor=THEME["border"],
+                      bgcolor=THEME["accent_soft"], activebgcolor=THEME["accent"], bordercolor=THEME["accent_soft"],
                       font=dict(color=THEME["text_muted"]),
                       steps=[dict(method="animate", label=str(m),
                                   args=[[str(m)], dict(mode="immediate", frame=dict(duration=500, redraw=True), transition=dict(duration=400))])

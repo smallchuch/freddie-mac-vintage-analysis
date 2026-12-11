@@ -11,30 +11,34 @@ import plotly.graph_objects as go
 import plotly.io as pio
 
 THEME = {
+    # Colours sampled from the portfolio site (smallchuch.github.io), light theme.
     # surfaces
-    "bg": "#0b0e14",            # page background
-    "surface": "#11151c",       # cards and chart background
-    "surface_2": "#1a2030",     # raised elements, hover
-    "border": "#232a38",
-    "grid": "#1e2533",
+    "bg": "#f7f5f0",            # page background (warm off-white)
+    "surface": "#fdfcfb",       # cards and chart background
+    "surface_2": "#f0eee9",     # inputs, raised elements, hover
+    "border": "#dcd9d2",
+    "border_strong": "#c1c1c1",
+    "grid": "#ebe8e2",
     # text
-    "text": "#e8ecf3",
-    "text_muted": "#8b95a7",
-    # accent (buttons, highlights, the big year label)
-    # Purple taken from the portfolio site's theme colour (#7A5C9E), lifted for contrast on dark.
-    "accent": "#9b7fd1",
-    "accent_2": "#c3aef0",
-    # one colour per vintage, in config.YEARS order (colour follows the vintage, never its rank)
-    "series": ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"],
-    # sequential ramp for heatmaps (low -> high default rate)
-    # one hue, dark -> light, so "more default" reads as "brighter" on the dark surface
-    "sequential": ["#151a24", "#2a2340", "#46356a", "#7A5C9E", "#a98bd9", "#e2d6fb"],
+    "text": "#2f2f2f",
+    "text_muted": "#787878",
+    # accents
+    "accent": "#7a5c9e",        # portfolio purple: buttons, links, highlights
+    "accent_soft": "#d7cee2",   # lavender: slider tracks, dividers
+    "eyebrow": "#96762d",       # gold mono labels above headings
+    # one colour per vintage, in config.YEARS order (colour follows the vintage, never its rank).
+    # Light-surface steps of the same hues as before; the first four pass the colour-blind and
+    # 3:1 contrast checks on the card surface.
+    "series": ["#257de0", "#e2621f", "#00a07f", "#b67e00", "#e24d8b", "#008a17", "#6a4ce2", "#ec4647"],
+    # sequential ramp for heatmaps: one hue (portfolio purple), light = low, dark = high
+    "sequential": ["#f5f2f9", "#e3dbee", "#c5b5dc", "#9f86c2", "#7a5c9e", "#4f3a6b"],
     # COVID forbearance shading
-    "covid": "rgba(232, 236, 243, 0.06)",
-    # fonts (loaded from Google Fonts in app.py; system fallbacks after)
-    "font": "Inter, -apple-system, Segoe UI, sans-serif",
-    "font_display": "Space Grotesk, Inter, sans-serif",
-    "font_url": "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap",
+    "covid": "rgba(122, 92, 158, 0.07)",
+    # fonts (loaded from Google Fonts below; system fallbacks after)
+    "font": "DM Sans, -apple-system, Segoe UI, sans-serif",
+    "font_display": "Inter, DM Sans, sans-serif",
+    "font_mono": "JetBrains Mono, ui-monospace, Consolas, monospace",
+    "font_url": "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Inter:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap",
 }
 
 
@@ -67,7 +71,7 @@ def register_plotly_template(name="portfolio"):
                 gridcolor=t["grid"], zeroline=False, linecolor=t["border"],
                 title=dict(font=dict(color=t["text_muted"])), tickfont=dict(color=t["text_muted"]),
             ),
-            hoverlabel=dict(bgcolor=t["surface_2"], bordercolor=t["border"], font=dict(family=t["font"], color=t["text"])),
+            hoverlabel=dict(bgcolor=t["surface"], bordercolor=t["border_strong"], font=dict(family=t["font"], color=t["text"])),
             legend=dict(bgcolor="rgba(0,0,0,0)", font=dict(color=t["text_muted"])),
             margin=dict(l=60, r=30, t=50, b=50),
         )
@@ -78,36 +82,41 @@ def register_plotly_template(name="portfolio"):
 
 
 def css():
-    """Streamlit CSS overrides so the page chrome matches the charts."""
+    """Streamlit CSS overrides so the page chrome matches the portfolio site."""
     t = THEME
     return f"""
 <link href="{t['font_url']}" rel="stylesheet">
 <style>
-  .stApp {{ background: radial-gradient(1200px 600px at 10% -10%, #1e1833 0%, {t['bg']} 55%); }}
-  html, body, [class*="css"], .stMarkdown, .stText {{ font-family: {t['font']}; color: {t['text']}; }}
-  h1, h2, h3 {{ font-family: {t['font_display']} !important; letter-spacing: -0.02em; }}
+  .stApp {{ background: {t['bg']}; }}
+  html, body, .stMarkdown, .stText, label, p {{ font-family: {t['font']}; color: {t['text']}; }}
+  h1, h2, h3 {{ font-family: {t['font_display']} !important; letter-spacing: -0.02em; color: {t['text']}; }}
+  header[data-testid="stHeader"] {{ background: {t['bg']}; border-bottom: 1px solid {t['border']}; }}
   [data-testid="stSidebar"] {{ background: {t['surface']}; border-right: 1px solid {t['border']}; }}
-  .block-container {{ padding-top: 3.5rem; max-width: 1400px; }}
-  .stTabs [data-baseweb="tab-list"] {{ gap: 4px; }}
-  .stTabs [data-baseweb="tab"] {{ background: {t['surface']}; border: 1px solid {t['border']};
-      border-radius: 10px 10px 0 0; padding: 8px 18px; color: {t['text_muted']}; }}
-  .stTabs [aria-selected="true"] {{ color: {t['text']}; border-bottom: 2px solid {t['accent']}; }}
+  .block-container {{ padding-top: 3.5rem; max-width: 1360px; }}
+  .stTabs [data-baseweb="tab-list"] {{ gap: 22px; border-bottom: 1px solid {t['border']}; }}
+  .stTabs [role="tab"] p {{ font-size: 15px; font-weight: 500; color: {t['text_muted']}; }}
+  .stTabs [aria-selected="true"] p {{ color: {t['accent']}; }}
+  .stTabs [data-baseweb="tab-highlight"] {{ background: {t['accent']}; }}
   [data-testid="stPlotlyChart"] {{ background: {t['surface']}; border: 1px solid {t['border']};
-      border-radius: 14px; padding: 6px; }}
-  .kpi-row {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 6px 0 18px; }}
-  .kpi {{ background: {t['surface']}; border: 1px solid {t['border']}; border-radius: 14px; padding: 14px 16px;
-      position: relative; overflow: hidden; }}
-  .kpi::before {{ content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--c); }}
-  .kpi .lbl {{ color: {t['text_muted']}; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }}
-  .kpi .val {{ font-family: {t['font_display']}; font-size: 30px; font-weight: 700; color: {t['text']}; line-height: 1.2; }}
-  .kpi .sub {{ color: {t['text_muted']}; font-size: 12.5px; }}
-  .hero-title {{ font-family: {t['font_display']}; font-size: 42px !important; font-weight: 700; line-height: 1.1 !important; margin: 0 0 4px; }}
-  .hero-title span {{ background: linear-gradient(90deg, {t['accent']}, {t['accent_2']});
-      -webkit-background-clip: text; background-clip: text; color: transparent; }}
-  .hero-sub {{ color: {t['text_muted']}; font-size: 17px !important; margin: 6px 0 14px; max-width: 900px; }}
-  .badge {{ display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px;
-      border: 1px solid {t['border']}; color: {t['text_muted']}; background: {t['surface']}; margin-right: 6px; }}
-  .badge.warn {{ color: #f2a600; border-color: #5a4310; }}
-  .badge.ok {{ color: #0aac23; border-color: #1d4a25; }}
+      border-radius: 14px; padding: 8px; }}
+  [data-baseweb="select"] > div, [data-baseweb="input"] > div {{ background: {t['surface_2']}; border-color: transparent; }}
+  .stCaption, [data-testid="stCaptionContainer"] {{ color: {t['text_muted']} !important; }}
+  .eyebrow {{ font-family: {t['font_mono']}; color: {t['eyebrow']}; font-size: 13px; letter-spacing: .18em;
+      text-transform: uppercase; margin: 0 0 10px; }}
+  .kpi-row {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin: 8px 0 22px; }}
+  .kpi {{ background: {t['surface']}; border: 1px solid {t['border']}; border-radius: 14px; padding: 16px 18px; }}
+  .kpi .lbl {{ font-family: {t['font_mono']}; color: {t['text_muted']}; font-size: 12px; text-transform: uppercase;
+      letter-spacing: .12em; display: flex; align-items: center; gap: 8px; }}
+  .kpi .lbl i {{ width: 10px; height: 10px; border-radius: 50%; background: var(--c); display: inline-block; }}
+  .kpi .val {{ font-family: {t['font_display']}; font-size: 34px; font-weight: 700; color: {t['text']}; line-height: 1.25; }}
+  .kpi .sub {{ color: {t['text_muted']}; font-size: 13px; }}
+  .hero-title {{ font-family: {t['font_display']}; font-size: 44px !important; font-weight: 700; color: {t['text']};
+      line-height: 1.1 !important; margin: 0 0 8px; letter-spacing: -0.02em; }}
+  .hero-title span {{ color: {t['accent']}; }}
+  .hero-sub {{ color: {t['text_muted']} !important; font-size: 17px !important; margin: 4px 0 16px; max-width: 900px; }}
+  .badge {{ display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 12.5px; font-family: {t['font_mono']};
+      border: 1px solid {t['border_strong']}; color: {t['text_muted']}; background: {t['surface']}; margin-right: 6px; }}
+  .badge.warn {{ color: {t['eyebrow']}; border-color: #d9c9a0; background: #fbf6ea; }}
+  .badge.ok {{ color: #1d7a3a; border-color: #b9dcc4; }}
 </style>
 """

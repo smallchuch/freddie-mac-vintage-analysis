@@ -27,6 +27,7 @@ colors = year_colors(d.years)
 # ---------------------------------------------------------------- header
 
 st.markdown(
+    '<p class="eyebrow">Freddie Mac single-family loans · vintage analysis</p>'
     '<p class="hero-title">When a loan was written <span>matters more than who it was written to</span></p>'
     '<p class="hero-sub">How defaults built up over the life of Freddie Mac mortgages originated in '
     f'{", ".join(map(str, d.years[:-1]))} and {d.years[-1]}: pre-crisis, peak-crisis, post-crisis and normal times.</p>',
@@ -47,7 +48,7 @@ for y in d.years:
     m36 = g.get(36)
     m60 = g.get(60)
     tiles.append(
-        f'<div class="kpi" style="--c:{colors[y]}"><div class="lbl">{y} vintage</div>'
+        f'<div class="kpi" style="--c:{colors[y]}"><div class="lbl"><i></i>{y} vintage</div>'
         f'<div class="val">{m36:.1%}</div>'
         f'<div class="sub">defaulted by MOB 36 · {m60:.1%} by MOB 60</div></div>'
         if m36 is not None and m60 is not None else ""
