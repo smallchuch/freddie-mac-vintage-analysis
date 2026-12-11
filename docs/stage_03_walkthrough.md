@@ -174,6 +174,10 @@ Stage 02 open items (from `docs/stage_02_walkthrough.md`, section 4):
     not the oldest loan's. Past that age some loans in the denominator have not been watched yet,
     so the tail would be understated; with year cohorts the blind zone is about 12 months. Applies
     to stage 02 and stage 03. Fixed-MOB tables (12-60) do not change.
+    **Refined 2026-12-11:** the horizon is the 1st percentile of `cutoff_mob` (the age by which
+    99% of the cohort has been observed), not the strict minimum. About 30 loans in the 2007
+    sample have first payment dates from 2009 to 2012; one of them cut the whole 2007 620-679
+    curve off around MOB 170 instead of ~215 (`config.HORIZON_QUANTILE`).
 11. **Code 15 (note sale) stays a default**, following the Basel / APS 220 trigger "sold at a
     material credit-related economic loss". `loss_code_check_<year>.csv` sizes how many code 15
     loans were never 90+ first.
@@ -181,9 +185,8 @@ Stage 02 open items (from `docs/stage_02_walkthrough.md`, section 4):
 
 ### Still open / worth checking on real data
 
-- **Spread of first payment dates within a year.** The horizon is the youngest loan's age. One loan
-  with an odd late first payment date would cut every curve for that year short. Check
-  `cutoff_mob` min vs median per year after re-running stage 01.
+- **Spread of first payment dates within a year.** Found on real data (2026-12-11) and handled
+  with the 1st-percentile horizon (decision 10).
 - **COVID window end.** December 2021 is a judgement; some forbearance plans ran into 2022.
 - **Hazard noise.** Late in a cohort's life few loans are at risk and the hazard jumps around;
   read it with the at-risk count.

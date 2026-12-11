@@ -227,3 +227,12 @@ def test_stage_01_output_feeds_stage_02():
 
     cum = cumulative_rate(loans, "default")["2007Q1"]
     assert cum.loc[1] == 0 and cum.loc[2] == pytest.approx(0.5) and cum.loc[3] == pytest.approx(0.5)
+
+
+def test_one_late_starting_loan_does_not_cut_the_curve_short():
+    # 200 loans watched to MOB 100, plus one odd loan whose first payment came years later,
+    # so it would only be 40 at the cut-off. Strict minimum: curve stops at 40. 1st percentile: 100.
+    rows = [("2007Q1", "open", np.nan, 100, 100)] * 200 + [("2007Q1", "open", np.nan, 40, 40)]
+    table = pd.DataFrame(rows, columns=["vintage", "first_event", "event_mob", "last_mob", "cutoff_mob"])
+    assert observed_mob_per_vintage(table).loc["2007Q1"] == 100
+    assert observed_mob_per_vintage(table, quantile=0).loc["2007Q1"] == 40  # the old strict rule
