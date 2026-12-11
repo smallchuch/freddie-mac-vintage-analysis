@@ -7,6 +7,10 @@ from pathlib import Path
 
 YEARS = [2006, 2007, 2010, 2016]   # origination years in the sample (pre-GFC, peak, post, normal)
 FIXED_MOBS = [12, 24, 36, 60]      # ages at which vintages are compared (stage 02)
+# A cohort's curve stops at the age by which 99% of its loans have been observed at the data
+# cut-off (decision 2026-12-11). The strict "youngest loan" rule let a few loans with first
+# payment dates years after origination (2007 sample: one in May 2012) cut whole curves short.
+HORIZON_QUANTILE = 0.01
 
 # PATHING
 

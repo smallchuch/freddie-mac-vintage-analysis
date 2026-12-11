@@ -11,8 +11,8 @@ The core measure is the cumulative incidence of an event for a vintage (notebook
 - ``N`` counts EVERY loan originated in the vintage: defaulted, prepaid, censored and open.
 - A loan only counts toward its FIRST event. A loan that prepaid can never default afterwards,
   so prepayment is a competing risk that stays in the denominator, not a reason to drop the loan.
-- Each vintage's curve stops at the last MOB at which EVERY loan in it has been observed
-  (right truncation, decided 2026-12-10: the youngest loan's age at the data cut-off).
+- Each vintage's curve stops at the age by which 99% of its loans have been observed at the
+  data cut-off (right truncation; decided 2026-12-10, refined 2026-12-11).
 
 Grid layout used throughout: rows = MOB (0, 1, 2, ...), columns = vintage (``"2007Q1"``, ...).
 
@@ -21,6 +21,8 @@ column (origination year + segment band) and gets exactly the same maths one lev
 """
 
 import numpy as np
+
+from freddie.config import HORIZON_QUANTILE
 
 LOAN_TABLE_COLUMNS = ["vintage", "last_mob", "cutoff_mob", "first_event", "event_mob"]
 EVENTS = ["default", "prepaid", "censored"]
@@ -41,14 +43,20 @@ def loans_per_vintage(loan_table, cohort="vintage"):
     return loan_table.groupby(cohort).size()
 
 
-def observed_mob_per_vintage(loan_table, cohort="vintage"):
-    """Truncation horizon: the last MOB at which every loan in the vintage has been observed.
+def observed_mob_per_vintage(loan_table, cohort="vintage", quantile=HORIZON_QUANTILE):
+    """Truncation horizon: the MOB by which (almost) every loan in the vintage has been observed.
 
-    DECISION (2026-12-10, stage 02 open item 2): the horizon is the age of the YOUNGEST loan in
-    the vintage at the data cut-off, i.e. the smallest ``cutoff_mob``. It used to be the largest
-    ``last_mob`` (the OLDEST loan). Past the youngest loan's age, some loans in the denominator
-    have not been watched yet and cannot have defaulted, so the tail of the curve would be
-    understated. With year cohorts (stage 03) that blind zone is about 12 months wide.
+    DECISIONS: 2026-12-10 (stage 02 open item 2) moved the horizon from the OLDEST loan's age to
+    the YOUNGEST loan's age at the data cut-off (smallest ``cutoff_mob``). Past that age some
+    loans in the denominator have not been watched yet and cannot have defaulted, so the tail of
+    the curve would be understated. With year cohorts that blind zone is about 12 months wide.
+
+    2026-12-11: the strict minimum let a handful of odd loans drive it. In the 2007 sample about
+    30 loans have first payment dates from 2009 to 2012, and one of them cut the whole 620-679
+    curve off around MOB 170 instead of ~215. So the horizon is now the 1st percentile of
+    ``cutoff_mob`` (``quantile``): the age by which 99% of the cohort has been observed. Beyond
+    the true minimum the tail can be understated by at most ~1%, and no single loan can move it.
+    For cohorts under 100 loans this is still the minimum.
 
     ``cutoff_mob`` is the age the loan would be at the last reporting month in the data, even if
     it paid off long before (stage 01, ``add_cutoff_mob``). ``last_mob`` can't be used for this:
@@ -59,7 +67,7 @@ def observed_mob_per_vintage(loan_table, cohort="vintage"):
     pandas.Series
         Horizon MOB indexed by vintage.
     """
-    return loan_table.groupby(cohort)["cutoff_mob"].min()
+    return loan_table.groupby(cohort)["cutoff_mob"].quantile(quantile, interpolation="lower").astype(int)
 
 
 def event_counts_by_mob(loan_table, event, max_mob=None, cohort="vintage"):

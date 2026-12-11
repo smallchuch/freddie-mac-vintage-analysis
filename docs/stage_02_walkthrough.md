@@ -86,8 +86,8 @@ pass 100%.
 
 The data stops at a fixed date, so a 2016 vintage has been watched for far fewer months than a
 2006 vintage. Each vintage's curve stops at the last MOB at which every loan in it has been
-observed: the youngest loan's age at the data cut-off (smallest `cutoff_mob`; see decision 1
-below, settled in stage 03). Beyond that the curve is blank, not flat, because "not observed yet" is different
+observed: the age by which 99% of its loans have been observed at the data cut-off (1st
+percentile of `cutoff_mob`; see decision 1 below, settled in stage 03). Beyond that the curve is blank, not flat, because "not observed yet" is different
 from "no more defaults". This is also why vintages are compared at **fixed ages** (MOB 12, 24,
 36, 60), never at the end of their curves (`rates_at_fixed_mobs`).
 
