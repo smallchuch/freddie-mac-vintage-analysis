@@ -17,7 +17,7 @@ def calendar_label(year, mob):
 MEASURES = {
     "cum_default_rate": ("cumulative default", "Cumulative default rate"),
     "cum_prepay_rate": ("cumulative prepayment", "Cumulative prepayment rate"),
-    "default_hazard_rate": ("monthly default hazard", "Monthly default hazard (3-month avg)"),
+    "default_hazard_rate": ("monthly default hazard", "Monthly default hazard (6-month avg)"),
 }
 
 # Calendar-time shading: GFC = NBER recession Dec 2007 - Jun 2009; COVID forbearance window from config.
@@ -70,7 +70,7 @@ def curves_figure(d, years, colors, metric="cum_default_rate", x_mode="mob", mix
         g = curves[curves["year"] == y].sort_values("mob")
         vals = g[metric]
         if metric == "default_hazard_rate":
-            vals = vals.rolling(3, center=True, min_periods=1).mean()
+            vals = vals.rolling(6, center=True, min_periods=1).mean()
         return g["mob"].to_numpy(), vals.to_numpy()
 
     def xs(y, mobs):
@@ -106,8 +106,9 @@ def curves_figure(d, years, colors, metric="cum_default_rate", x_mode="mob", mix
         for x0, x1, text in EVENTS:
             shapes.append(dict(type="rect", xref="x", yref="paper", x0=x0, x1=x1, y0=0, y1=1,
                                fillcolor=THEME["covid"], line=dict(width=0), layer="below"))
-            notes.append(dict(x=x0, y=0.0, xref="x", yref="paper", showarrow=False, xanchor="left",
-                              yanchor="bottom", text=f" {text}", font=dict(size=10, color=THEME["text_muted"])))
+            # labels sit just above the plot, in their own row, so no curve can cover them
+            notes.append(dict(x=x0, y=1.0, xref="x", yref="paper", showarrow=False, xanchor="left",
+                              yanchor="bottom", yshift=1, text=f" {text}", font=dict(size=10, color=THEME["text_muted"])))
     else:
         for y in years:
             g = curves[curves["year"] == y]
@@ -115,8 +116,8 @@ def curves_figure(d, years, colors, metric="cum_default_rate", x_mode="mob", mix
             if len(cov):
                 shapes.append(dict(type="rect", xref="x", yref="paper", x0=cov.min(), x1=cov.max(), y0=0, y1=1,
                                    fillcolor=THEME["covid"], line=dict(width=0), layer="below"))
-                notes.append(dict(x=cov.min(), y=0.0, xref="x", yref="paper", showarrow=False, xanchor="left",
-                                  yanchor="bottom", text=f" COVID forbearance · {y} vintage",
+                notes.append(dict(x=cov.min(), y=1.0, xref="x", yref="paper", showarrow=False, xanchor="left",
+                                  yanchor="bottom", yshift=1, text=f" COVID forbearance · {y} vintage",
                                   font=dict(size=10, color=THEME["text_muted"])))
     fig.update_layout(height=460, shapes=shapes, annotations=notes, hovermode="x unified",
                       margin=dict(l=60, r=25, t=20, b=50))
@@ -136,7 +137,7 @@ def curves_figure(d, years, colors, metric="cum_default_rate", x_mode="mob", mix
                             "or a loss event) by each month on book.",
         "cum_prepay_rate": "Share of each vintage's loans paid off in full early<br>(sale or refinance) by each month on book.",
         "default_hazard_rate": "Defaults in the month divided by loans still active at the start of it,<br>"
-                               "smoothed over 3 months. Shows when risk peaks, not how much built up.",
+                               "smoothed over 6 months. Shows when risk peaks, not how much built up.",
     }[metric]
     if mix:
         info += f"<br><br>Dashed: each vintage re-weighted to the {mix[1]} vintage's<br>{ddata.SEGMENT_LABELS.get(mix[0], mix[0])} mix. The gap to the solid line is the part<br>explained by who was lent to rather than when."
@@ -145,6 +146,10 @@ def curves_figure(d, years, colors, metric="cum_default_rate", x_mode="mob", mix
     else:
         info += "<br><br>Shaded: COVID forbearance months, where defaults are understated."
     header(fig, f"{axis_title} by vintage", info)
+    # extra headroom: event labels get their own row between the title and the plot
+    fig.update_layout(margin=dict(t=74))
+    fig.layout.title.pad.b = 26
+    fig.layout.annotations[-1].yshift = 26
     return fig
 
 
@@ -218,7 +223,7 @@ def score_ltv_heatmap(seg, year, mob, value_labels):
     fig.update_yaxes(showgrid=False)
     header(fig, f"Risk layering: FICO × LTV · {year} vintage · {loan_age(mob)}",
            "Cumulative default rate for loans in each credit score and LTV band.<br>"
-           "Low scores and high LTV together compound risk (bottom right).<br><br>"
+           "Low scores and high LTV together compound risk (top right).<br><br>"
            "* Fewer than 300 loans in the cell: treat with caution.")
     return fig
 

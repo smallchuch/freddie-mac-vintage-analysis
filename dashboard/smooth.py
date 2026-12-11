@@ -346,7 +346,7 @@ CSS = """
 .sp-wrap.sp-fade-t .g-gtitle, .sp-wrap.sp-fade-t .g-xtitle, .sp-wrap.sp-fade-t .g-ytitle,
 .sp-wrap.sp-fade-t .annotation, .sp-wrap.sp-fade-c .xaxislayer-above,
 .sp-wrap.sp-fade-c .yaxislayer-above { opacity: 0; }
-.sp-label { position: absolute; left: 72px; top: 62px; pointer-events: none;
+.sp-label { position: absolute; left: 72px; top: 84px; pointer-events: none;
             font-family: Inter, sans-serif; font-size: 15px; font-weight: 700; color: #2f2f2f; }
 .sp-label span { color: #787878; font-weight: 500; margin-left: 6px; }
 """
