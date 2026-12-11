@@ -96,20 +96,52 @@ function labelText(d, x) {
 }
 
 function growLines(s, d, idx, ms) {
-  const maxLen = Math.max(...idx.map(i => s.full[i].x.length));
+  const maxLen = Math.max(...idx.map(i => cutLen(s, s.full[i])));
   return tween(s, ms, p => {
     const n = Math.max(1, Math.round(p * maxLen));
     const xs = [], ys = [], cs = [];
     let last = null, lastLen = 0;
     idx.forEach(i => {
-      const f = s.full[i], k = Math.min(n, f.x.length);
+      const f = s.full[i], k = Math.min(n, cutLen(s, f));
       xs.push(f.x.slice(0, k)); ys.push(f.y.slice(0, k));
       cs.push(f.customdata ? f.customdata.slice(0, k) : null);
       if (k >= lastLen) { lastLen = k; last = f.x[k - 1]; }
     });
     Plotly.restyle(s.gd, {x: xs, y: ys, customdata: cs}, idx);
     if (s.label && last !== null) s.label.innerHTML = labelText(d, last);
+    if (s.cut === null && last !== null) setSlider(s, last);   // the thumb rides along as lines grow
   });
+}
+
+// ---- time slider under line charts: scrub through months on book (or calendar months) by hand
+function cutLen(s, f) {
+  if (s.cut === null || s.cut === undefined) return f.x.length;
+  let k = 0;
+  while (k < f.x.length && f.x[k] <= s.cut) k++;
+  return k;                                   // 0: this vintage hasn't started yet (calendar axis)
+}
+function setSlider(s, x) {
+  if (!s.slider || !s.steps) return;
+  const i = s.steps.indexOf(x);
+  if (i >= 0) s.slider.value = i;
+}
+function buildSlider(s, d) {
+  const all = new Set();
+  d.figure.data.forEach(t => (t.x || []).forEach(v => all.add(v)));
+  s.steps = [...all].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  s.cut = null;
+  s.slider.max = s.steps.length - 1;
+  s.slider.value = 0;
+}
+function applyCut(s, d) {
+  const idx = d.ids.map((_, i) => i);
+  const ks = idx.map(i => cutLen(s, s.full[i]));
+  Plotly.restyle(s.gd, {
+    x: idx.map((i, j) => s.full[i].x.slice(0, ks[j])),
+    y: idx.map((i, j) => s.full[i].y.slice(0, ks[j])),
+    customdata: idx.map((i, j) => (s.full[i].customdata || []).slice(0, ks[j])),
+  }, idx);
+  s.label.innerHTML = labelText(d, s.cut === null ? s.steps[s.steps.length - 1] : s.cut);
 }
 
 function styleLines(s, d, ms) {
@@ -132,6 +164,7 @@ function styleLines(s, d, ms) {
 function drawLines(s, d) {
   const fig = d.figure;
   s.full = fig.data.map(t => ({x: t.x, y: t.y, customdata: t.customdata}));
+  buildSlider(s, d);
   const traces = fig.data.map((t, i) => Object.assign({}, t, {
     x: [t.x[0]], y: [t.y[0]], customdata: t.customdata ? [t.customdata[0]] : undefined,
     opacity: lineStyle(d, i).opacity,
@@ -329,6 +362,17 @@ export default function (component) {
     s.label = document.createElement("div");
     s.label.className = "sp-label";
     wrap.appendChild(s.label);
+    s.slider = document.createElement("input");
+    s.slider.type = "range"; s.slider.min = 0; s.slider.step = 1; s.slider.className = "sp-slider";
+    s.slider.setAttribute("aria-label", "Scroll through time");
+    s.slider.addEventListener("input", () => {
+      if (!s.d || s.d.kind !== "lines") return;
+      s.tokens = s.tokens || {}; s.tokens.main = (s.tokens.main || 0) + 1;   // stop any growth in progress
+      const i = +s.slider.value;
+      s.cut = i >= s.steps.length - 1 ? null : s.steps[i];
+      applyCut(s, s.d);
+    });
+    wrap.appendChild(s.slider);
     root.appendChild(wrap);
     s.observer = new ResizeObserver(entries => {
       const w = entries[0].contentRect.width;
@@ -340,6 +384,7 @@ export default function (component) {
     s.observer.observe(root);
   }
   s.label.style.display = d.label ? "block" : "none";
+  s.slider.style.display = d.kind === "lines" ? "block" : "none";
 
   loadPlotly().then(() => {
     const prev = s.d;
@@ -363,6 +408,14 @@ CSS = """
 .sp-wrap.sp-fade-t .g-gtitle, .sp-wrap.sp-fade-t .g-xtitle, .sp-wrap.sp-fade-t .g-ytitle,
 .sp-wrap.sp-fade-t .annotation, .sp-wrap.sp-fade-c .xaxislayer-above,
 .sp-wrap.sp-fade-c .yaxislayer-above { opacity: 0; }
+.sp-slider { -webkit-appearance: none; appearance: none; display: block; width: calc(100% - 100px);
+             margin: 10px 25px 18px 75px; height: 4px; border-radius: 2px; background: #dcd9d2;
+             outline: none; cursor: ew-resize; }
+.sp-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
+             background: #7a5c9e; border: 3px solid #fdfcfb; box-shadow: 0 0 0 1px #7a5c9e; }
+.sp-slider::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: #7a5c9e;
+             border: 3px solid #fdfcfb; box-shadow: 0 0 0 1px #7a5c9e; }
+.sp-slider:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px #d7cee2; }
 .sp-label { position: absolute; left: 72px; top: 84px; pointer-events: none;
             font-family: Inter, sans-serif; font-size: 15px; font-weight: 700; color: #2f2f2f; }
 .sp-label span { color: #787878; font-weight: 500; margin-left: 6px; }
