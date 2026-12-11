@@ -66,11 +66,15 @@ function tween(s, ms, step, chan = "main") {
 const isSel = (d, i) => !d.ids || d.selected.includes(d.ids[i]);
 const isArr = v => Array.isArray(v) || ArrayBuffer.isView(v);
 const zeroLike = v => (isArr(v) ? Array.from(v, zeroLike) : (v == null ? null : 0));
-function lerp(a, b, p) {
-  if (isArr(b)) return Array.from(b, (bi, i) => lerp(isArr(a) ? a[i] : null, bi, p));
-  if (b == null) return null;
-  const a0 = (a == null || typeof a !== "number") ? 0 : a;
-  return typeof b === "number" ? a0 + (b - a0) * p : b;
+// mode "pin" (scatter dots): a value appearing holds its place instead of travelling from 0.
+// mode "fade" (bars, heatmap tiles): a value vanishing eases down to 0 before it clears.
+function lerp(a, b, p, mode) {
+  if (isArr(b)) return Array.from(b, (bi, i) => lerp(isArr(a) ? a[i] : null, bi, p, mode));
+  const an = typeof a === "number", pin = mode === "pin";
+  if (b == null) return an && p < 1 && mode === "fade" ? a * (1 - p) : null;
+  if (typeof b !== "number") return b;
+  const a0 = an ? a : (pin ? b : 0);
+  return a0 + (b - a0) * p;
 }
 
 // ---------------------------------------------------------------- lines (vintage curves)
@@ -225,15 +229,17 @@ function morph(s, d, fromCur, fromLayout, ms) {
   return tween(s, ms, p => {
     const cur = tgt.map((o, i) => {
       const c = {};
-      Object.keys(o).forEach(k => { c[k] = lerp(fromCur[i] && fromCur[i][k], o[k], p); });
+      const mode = d.figure.data[i].type === "scatter" ? "pin" : "fade";
+      Object.keys(o).forEach(k => { c[k] = lerp(fromCur[i] && fromCur[i][k], o[k], p, mode); });
       return c;
     });
     s.cur = cur;
     Plotly.react(s.gd, build(d, cur, visDuring), layoutAt(fromLayout, d.figure.layout, p), d.config);
   }).then(done => {
-    if (!done) return;
+    if (!done) return false;
     s.cur = tgt; s.vis = sel;
     Plotly.react(s.gd, build(d, tgt, sel), d.figure.layout, d.config);
+    return true;
   });
 }
 
@@ -248,8 +254,37 @@ function drawMorph(s, d) {
   return morph(s, d, start, fig.layout, d.grow_ms);
 }
 
+// ---- text cross-fade: titles, axis titles and category labels fade out, swap, fade in (never a hard switch)
+const FADE_MS = 220;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function textSig(fig) {
+  const l = fig.layout || {}, t = o => (o && o.title && (o.title.text || o.title)) || "";
+  return JSON.stringify([t(l), t(l.xaxis), t(l.yaxis), (l.annotations || []).map(a => [a.text, a.hovertext])]);
+}
+function fadeOut(s, cats) {
+  s.wrap.classList.add("sp-fade-t");
+  if (cats) s.wrap.classList.add("sp-fade-c");
+}
+function fadeIn(s) {
+  // two frames so Plotly has drawn the new text (at opacity 0) before it transitions back in
+  requestAnimationFrame(() => requestAnimationFrame(() => s.wrap.classList.remove("sp-fade-t", "sp-fade-c")));
+}
+
 function updateMorph(s, d, prev) {
-  if (shapeSig(d.figure) !== shapeSig(prev.figure)) return drawMorph(s, d);   // new categories: regrow
+  const catsChanged = shapeSig(d.figure) !== shapeSig(prev.figure);
+  const textChanged = catsChanged || textSig(d.figure) !== textSig(prev.figure);
+  if (catsChanged) {
+    // new groups (e.g. FICO -> LTV): old bars/tiles ease out with their labels, new ones grow in
+    fadeOut(s, true);
+    const out = Object.assign({}, prev, {ids: prev.figure.data.map((_, i) => i), selected: []});
+    return morph(s, out, s.cur || targets(prev), s.layout, FADE_MS + 60).then(done => {
+      if (!done) return;
+      const p = drawMorph(s, d);
+      fadeIn(s);
+      return p;
+    });
+  }
+  if (textChanged) { fadeOut(s, false); sleep(FADE_MS).then(() => fadeIn(s)); }
   const from = s.cur, fromLayout = s.layout;
   s.layout = d.figure.layout;
   return morph(s, d, from, fromLayout, d.morph_ms);
@@ -271,6 +306,7 @@ export default function (component) {
     s = root.__smooth = {drawn: false};
     const wrap = document.createElement("div");
     wrap.className = "sp-wrap";
+    s.wrap = wrap;
     s.gd = document.createElement("div");
     wrap.appendChild(s.gd);
     s.label = document.createElement("div");
@@ -294,6 +330,7 @@ export default function (component) {
     if (!root.getBoundingClientRect().width) { s.drawn = false; return; }   // hidden: wait
     if (!s.drawn || !prev) return draw(s, d);
     if (d.kind === "lines") {
+      if (textSig(d.figure) !== textSig(prev.figure)) { fadeOut(s, false); sleep(FADE_MS).then(() => fadeIn(s)); }
       if (d.replay !== prev.replay) return draw(s, d);
       return updateLines(s, d, prev);
     }
@@ -304,7 +341,12 @@ export default function (component) {
 
 CSS = """
 .sp-wrap { position: relative; }
-.sp-label { position: absolute; left: 72px; top: 14px; pointer-events: none;
+.sp-wrap .g-gtitle, .sp-wrap .g-xtitle, .sp-wrap .g-ytitle, .sp-wrap .annotation,
+.sp-wrap .xaxislayer-above, .sp-wrap .yaxislayer-above { transition: opacity 220ms ease; }
+.sp-wrap.sp-fade-t .g-gtitle, .sp-wrap.sp-fade-t .g-xtitle, .sp-wrap.sp-fade-t .g-ytitle,
+.sp-wrap.sp-fade-t .annotation, .sp-wrap.sp-fade-c .xaxislayer-above,
+.sp-wrap.sp-fade-c .yaxislayer-above { opacity: 0; }
+.sp-label { position: absolute; left: 72px; top: 62px; pointer-events: none;
             font-family: Inter, sans-serif; font-size: 15px; font-weight: 700; color: #2f2f2f; }
 .sp-label span { color: #787878; font-weight: 500; margin-left: 6px; }
 """

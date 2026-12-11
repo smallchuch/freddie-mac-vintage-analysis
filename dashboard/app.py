@@ -82,13 +82,16 @@ with tab_seg:
     def labels(v, t=seg_type):
         return ddata.value_label(v, t)
 
-    fig = charts.bars_figure(d.segment_fixed, seg_type, d.years, colors, mob, order, labels)
+    fig = charts.bars_figure(d.segment_fixed, seg_type, d.years, colors, mob, order, labels,
+                             ddata.SEGMENT_LABELS.get(seg_type, seg_type))
     smooth_plot(fig, ids=d.years, selected=spicked, key="sp-bars", grow_ms=800, morph_ms=650)
 
+    # default grid vintage: the worst-performing one in the data (no hard-coded years)
+    worst_year = int(d.vintage_fixed.groupby("year")["cum_default_rate"].max().idxmax())
     left, right = st.columns(2)
     with left:
         hy = st.segmented_control("Vintage for the FICO × LTV grid", d.years,
-                                  default=2007 if 2007 in d.years else d.years[0], key="hy",
+                                  default=worst_year, key="hy",
                                   label_visibility="collapsed") or d.years[0]
         smooth_plot(charts.score_ltv_heatmap(d.segment_fixed, hy, mob, ddata.value_label), key="sp-grid",
                     grow_ms=900, morph_ms=700)
