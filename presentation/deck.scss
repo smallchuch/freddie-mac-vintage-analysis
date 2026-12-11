@@ -1,0 +1,126 @@
+// Slide styles. Colours and fonts come from the CSS variables in _tokens.scss, which
+// make_theme.py writes from dashboard/theme.py: never hard-code a dashboard colour here.
+/*-- scss:rules --*/
+
+.reveal { font-family: var(--font); color: var(--text); }
+.reveal .slides { text-align: left; }
+.reveal .slides section.slide { padding: 34px 6px 0; }
+.reveal p, .reveal li { line-height: 1.45; }
+.reveal strong { font-weight: 700; color: var(--text); }
+.reveal ul { margin-left: 1em; }
+.reveal ul li::marker { color: var(--eyebrow); }
+
+// eyebrow (gold mono label above the title) from {kick="..."} on the slide heading
+.reveal .slides section.slide[data-kick]::before {
+  content: attr(data-kick); display: block; font-family: var(--font-mono); color: var(--eyebrow);
+  font-size: 13px; letter-spacing: .18em; text-transform: uppercase; margin: 0 0 8px;
+}
+.reveal h2 { font-family: var(--font-display); letter-spacing: -0.02em; margin: 0 0 22px; position: relative; }
+.reveal h2::after {
+  content: ""; display: block; width: 56px; height: 3px; border-radius: 2px; margin-top: 10px;
+  background: linear-gradient(90deg, var(--eyebrow) 0 50%, var(--accent) 50% 100%);
+}
+
+// plotly charts sit on the dashboard's card
+.reveal .card, .reveal .js-plotly-plot {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
+}
+.reveal .cell-output-display { margin: 0; }
+.reveal .js-plotly-plot .main-svg { border-radius: 14px; }
+
+.reveal .takeaway { font-size: 0.8em; margin-top: 16px; }
+.reveal .note { font-size: 0.6em; color: var(--muted); margin-top: 8px; }
+.reveal .small { font-size: 0.75em; }
+
+// vintage chips, like the dashboard's pills
+.reveal .chips { display: flex; gap: 8px; margin: -6px 0 12px; }
+.reveal .chip {
+  font-family: var(--font-mono); font-size: 13px; color: var(--muted); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 999px; padding: 3px 12px 3px 10px;
+  display: inline-flex; align-items: center; gap: 7px;
+}
+.reveal .chip i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+
+// hero number (executive summary)
+.reveal .hero-wrap { display: grid; grid-template-columns: 0.9fr 1.1fr; gap: 46px; align-items: center; }
+.reveal .hero-num {
+  font-family: var(--font-mono); font-size: 132px; font-weight: 500; line-height: 1; color: var(--accent);
+  letter-spacing: -0.04em;
+}
+.reveal .hero-num small {
+  display: block; font-size: 20px; letter-spacing: .14em; text-transform: uppercase; color: var(--eyebrow);
+  margin-top: 22px; line-height: 1.5; font-weight: 500;
+}
+.reveal .hero-num .arrow { color: var(--muted); font-size: 0.45em; vertical-align: middle; margin: 0 10px; }
+.reveal .hero-col ul, .reveal .hero-col p { font-size: 0.82em; }
+
+// stat tiles (like the dashboard KPI cards)
+.reveal .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 6px 0 18px; }
+.reveal .tile { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; }
+.reveal .tile .lbl {
+  font-family: var(--font-mono); color: var(--muted); font-size: 12px; text-transform: uppercase;
+  letter-spacing: .12em; display: flex; align-items: center; gap: 8px;
+}
+.reveal .tile .lbl i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.reveal .tile .val { font-family: var(--font-display); font-size: 34px; font-weight: 700; line-height: 1.25; }
+.reveal .tile .sub { color: var(--muted); font-size: 14px; line-height: 1.35; }
+
+// tables
+.reveal table { font-size: 0.66em; border-collapse: collapse; width: 100%; }
+.reveal table th {
+  font-family: var(--font-mono); font-size: 12px; font-weight: 500; text-transform: uppercase;
+  letter-spacing: .1em; color: var(--muted); border-bottom: 1px solid var(--border-strong) !important;
+}
+.reveal table td { border-bottom: 1px solid var(--border) !important; padding: 7px 10px; }
+
+// caveat cards
+.reveal .caveats { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.reveal .caveat { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 18px; }
+.reveal .caveat h4 {
+  font-family: var(--font-mono); color: var(--eyebrow); font-size: 12px; letter-spacing: .14em;
+  text-transform: uppercase; margin: 0 0 6px; font-weight: 500;
+}
+.reveal .caveat p { font-size: 0.6em; margin: 0; color: var(--text); line-height: 1.45; }
+
+.reveal .badge {
+  display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 12.5px; font-family: var(--font-mono);
+  border: 1px solid #d9c9a0; color: var(--eyebrow); background: #fbf6ea;
+}
+
+// cover and closing slides (dark portfolio purple, as in the PD model decks)
+.reveal .slides section.cover, .reveal .slides section.closing { color: #fff; padding-top: 0; }
+.reveal .slides section.cover h1, .reveal .slides section.closing h2 { color: #fff; }
+.reveal .slides section.cover > h2, .reveal .slides section.closing > h2 { display: none; }
+.reveal .slides section.cover strong, .reveal .slides section.closing strong { color: #fff; }
+.reveal .slides section.closing { padding-top: 170px; }
+.reveal .slides section.cover { padding-top: 90px; }
+.reveal .cover-kick {
+  font-family: var(--font-mono); color: #d9b86a; font-size: 13px; letter-spacing: .2em; text-transform: uppercase;
+}
+.reveal .cover-rule, .reveal .closing .rule {
+  width: 56px; height: 3px; border-radius: 2px; margin: 14px 0 26px;
+  background: linear-gradient(90deg, #d9b86a 0 50%, var(--accent-soft) 50% 100%);
+}
+.reveal .cover h1 { font-family: var(--font-display); font-size: 64px; line-height: 1.08; letter-spacing: -0.03em; margin: 0; max-width: 900px; }
+.reveal .cover .subtitle { color: rgba(255, 255, 255, .78); font-size: 22px; margin: 18px 0 8px; }
+.reveal .cover .author { font-family: var(--font-mono); color: #d9b86a; font-size: 15px; margin: 18px 0 40px; }
+.reveal .cover-meta { display: flex; gap: 0; border-top: 1px solid rgba(255, 255, 255, .16); padding-top: 18px; }
+.reveal .cover-meta .cm { padding: 0 34px 0 0; margin-right: 34px; border-right: 1px solid rgba(255, 255, 255, .16); }
+.reveal .cover-meta .cm:last-child { border-right: 0; }
+.reveal .cover-meta .cm-n { display: block; font-family: var(--font-mono); font-size: 34px; font-weight: 500; color: #fff; }
+.reveal .cover-meta .cm-l {
+  display: block; font-family: var(--font-mono); font-size: 11px; letter-spacing: .16em; text-transform: uppercase;
+  color: rgba(255, 255, 255, .6); margin-top: 4px;
+}
+.reveal .cover-art { position: absolute; right: 0; top: 110px; width: 440px; height: 250px; pointer-events: none; }
+.reveal .closing .lead { font-family: var(--font-display); font-size: 54px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+.reveal .closing .sub { color: rgba(255, 255, 255, .78); font-size: 22px; margin-top: 14px; max-width: 900px; }
+.reveal .closing ul { color: rgba(255, 255, 255, .85); font-size: 0.75em; margin-top: 26px; }
+
+// slide number: mono, bottom right, like the PD decks
+.reveal .slide-number {
+  font-family: var(--font-mono); background: transparent !important; color: var(--muted) !important;
+  font-size: 13px; right: 22px; bottom: 16px;
+}
+.reveal .slide-number.has-dark-background { color: rgba(255, 255, 255, .7) !important; }
+.reveal .progress { color: var(--accent); }
