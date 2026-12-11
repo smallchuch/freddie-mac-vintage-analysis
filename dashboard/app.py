@@ -15,7 +15,6 @@ from theme import css, register_plotly_template, year_colors
 st.set_page_config(page_title="Mortgage vintage analysis", page_icon="📈", layout="wide")
 st.markdown(css(), unsafe_allow_html=True)
 register_plotly_template()
-PLOT = dict(width="stretch", theme=None, config={"displayModeBar": False})
 
 
 @st.cache_data
@@ -37,18 +36,38 @@ badge = ('<span class="badge warn" title="{}">preview · actuals at MOB 12/24/36
 st.markdown(f'<p class="eyebrow">Freddie Mac single-family · vintage analysis {badge}</p>',
             unsafe_allow_html=True)
 
-MEASURE = {"Default": "cum_default_rate", "Prepayment": "cum_prepay_rate"}
+MEASURE = {"Default": "cum_default_rate", "Prepayment": "cum_prepay_rate", "Default hazard": "default_hazard_rate"}
+MIX_SEGMENTS = ["credit_score", "score_x_ltv", "ltv", "dti"]
+MIX_LABELS = {**ddata.SEGMENT_LABELS, "score_x_ltv": "FICO × LTV"}
 tab_curves, tab_seg, tab_cmp = st.tabs(["Vintage curves", "Segment analysis", "Quarterly vintages"])
 
 with tab_curves:
-    c1, c2, c3 = st.columns([1.2, 2.2, 1])
+    c1, c2, c3 = st.columns([1.6, 2.2, 1])
     measure = c1.segmented_control("Measure", list(MEASURE), default="Default", key="metric") or "Default"
     picked = c2.pills("Vintage", d.years, default=d.years, selection_mode="multi", key="vint") or []
     focus = c3.selectbox("Highlight vintage", ["None", *d.years], key="focus")
+    c4, c5, c6 = st.columns([1.6, 2.2, 1])
+    x_label = c4.segmented_control("X-axis", ["Months on book", "Calendar date"], default="Months on book",
+                                   key="xmode") or "Months on book"
     metric = MEASURE[measure]
-    fig = charts.curves_figure(d.year_curves, d.years, colors, metric)
-    smooth_plot(fig, ids=d.years, selected=picked, focus=None if focus == "None" else focus, kind="lines",
-                replay=metric, label="Year {year}<span>MOB {mob}</span>", key="curves")
+    can_mix = metric == "cum_default_rate"
+    mix_year = c5.segmented_control("Mix-adjust to vintage", d.years, default=None, key="mixyear",
+                                    disabled=not can_mix, help="Re-weights each vintage's default curve to the "
+                                    "chosen vintage's borrower mix (dashed lines): separates 'who was lent to' "
+                                    "from 'when'.")
+    mix_seg = c6.selectbox("Mix by", [m for m in MIX_SEGMENTS if m in set(d.segment_curves["segment_type"])],
+                           format_func=MIX_LABELS.get, key="mixseg", disabled=not can_mix)
+    mix = (mix_seg, mix_year) if can_mix and mix_year else None
+    x_mode = "date" if x_label == "Calendar date" else "mob"
+
+    fig = charts.curves_figure(d, d.years, colors, metric, x_mode, mix)
+    ids = [*d.years, *[f"{y}-adj" for y in d.years]]
+    selected = [y for y in d.years if y in picked]
+    if mix:
+        selected += [f"{y}-adj" for y in d.years if y in picked and y != mix_year]
+    smooth_plot(fig, ids=ids, selected=selected, focus=None if focus == "None" else focus, kind="lines",
+                base_of=[*d.years, *d.years], replay=f"{metric}-{x_mode}",
+                label="Year {year}<span>MOB {mob}</span>", key="sp-curves")
 
 with tab_seg:
     seg_types = [s for s in ddata.SEGMENT_LABELS if s in set(d.segment_fixed["segment_type"])]
@@ -64,26 +83,29 @@ with tab_seg:
         return ddata.value_label(v, t)
 
     fig = charts.bars_figure(d.segment_fixed, seg_type, d.years, colors, mob, order, labels)
-    smooth_plot(fig, ids=d.years, selected=spicked, kind="bars", replay=f"{seg_type}-{mob}", key="bars",
-                grow_ms=800, add_ms=600, style_ms=450)
+    smooth_plot(fig, ids=d.years, selected=spicked, key="sp-bars", grow_ms=800, morph_ms=650)
 
     left, right = st.columns(2)
     with left:
         hy = st.segmented_control("Vintage for the FICO × LTV grid", d.years,
                                   default=2007 if 2007 in d.years else d.years[0], key="hy",
                                   label_visibility="collapsed") or d.years[0]
-        st.plotly_chart(charts.score_ltv_heatmap(d.segment_fixed, hy, mob, ddata.value_label), **PLOT)
+        smooth_plot(charts.score_ltv_heatmap(d.segment_fixed, hy, mob, ddata.value_label), key="sp-grid",
+                    grow_ms=900, morph_ms=700)
     with right:
         st.markdown("<div style='height:42px'></div>", unsafe_allow_html=True)
-        shown = [y for y in d.years if y in spicked]
-        st.plotly_chart(charts.mix_bars(d.segment_fixed, seg_type, shown, colors, order, labels), **PLOT)
+        smooth_plot(charts.mix_bars(d.segment_fixed, seg_type, d.years, colors, order, labels),
+                    ids=d.years, selected=spicked, key="sp-mix", grow_ms=800)
 
 with tab_cmp:
     mobs = sorted(d.vintage_fixed["mob"].unique())
     c1, c2 = st.columns(2)
-    m = c1.segmented_control("Measure ", list(MEASURE), default="Default", key="qm") or "Default"
+    qmeasure = {k: v for k, v in MEASURE.items() if v != "default_hazard_rate"}
+    m = c1.segmented_control("Measure ", list(qmeasure), default="Default", key="qm") or "Default"
     sm = c2.segmented_control("Months on book ", mobs, default=36 if 36 in mobs else mobs[-1],
                               format_func=str, key="sm") or mobs[-1]
     left, right = st.columns(2)
-    left.plotly_chart(charts.quarter_heatmap(d.vintage_fixed, MEASURE[m]), **PLOT)
-    right.plotly_chart(charts.default_vs_prepay(d.vintage_fixed, colors, sm), **PLOT)
+    with left:
+        smooth_plot(charts.quarter_heatmap(d.vintage_fixed, qmeasure[m]), key="sp-qheat", grow_ms=900)
+    with right:
+        smooth_plot(charts.default_vs_prepay(d.vintage_fixed, colors, sm), key="sp-qscatter", morph_ms=750)

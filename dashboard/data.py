@@ -59,7 +59,8 @@ BAND_ORDER = {
 
 @dataclass
 class DashboardData:
-    year_curves: pd.DataFrame      # year, mob, n_loans, cum_default_rate, cum_prepay_rate, covid_period
+    year_curves: pd.DataFrame      # year, mob, n_loans, cum_default_rate, cum_prepay_rate, default_hazard_rate, covid_period
+    segment_curves: pd.DataFrame   # year, segment_type, segment_value, mob, cum_default_rate (monthly, by band)
     vintage_fixed: pd.DataFrame    # vintage (quarter), year, mob, cum_default_rate, cum_prepay_rate
     segment_fixed: pd.DataFrame    # year, segment_type, segment_value, n_loans, share_of_year, mob, cum_default_rate, small_cohort
     years: list
@@ -115,14 +116,15 @@ def _load_real():
     vc = pd.read_parquet(vc_path)
     sc = pd.read_parquet(sc_path)
     year_curves = sc[sc["segment_type"] == "all"][
-        ["year", "mob", "n_loans", "cum_default_rate", "cum_prepay_rate", "covid_period"]
+        ["year", "mob", "n_loans", "cum_default_rate", "cum_prepay_rate", "default_hazard_rate", "covid_period"]
     ]
+    seg_curves = sc[sc["segment_type"] != "all"][["year", "segment_type", "segment_value", "mob", "cum_default_rate"]]
     seg = sc[sc["mob"].isin(config.FIXED_MOBS) & (sc["segment_type"] != "all")]
     seg = seg[["year", "segment_type", "segment_value", "n_loans", "mob", "cum_default_rate", "small_cohort"]]
     totals = year_curves.groupby("year")["n_loans"].first()
     seg = seg.assign(share_of_year=seg["n_loans"] / seg["year"].map(totals))
     vfix = vc[vc["mob"].isin(config.FIXED_MOBS)][["vintage", "year", "mob", "cum_default_rate", "cum_prepay_rate"]]
-    return year_curves, vfix, seg
+    return year_curves, vfix, seg, seg_curves
 
 
 def _load_sample():
@@ -146,9 +148,12 @@ def _load_sample():
         pp = prepay_year.loc[year].reindex(g["mob"])
         cp = pchip(knots, [0, *pp.to_numpy()], mobs)
         lo, hi = covid_window_approx(year)
+        # Approximate hazard from the smoothed curves: new defaults in month m / loans still open at m-1.
+        cd_prev, cp_prev = np.r_[0, cd[:-1]], np.r_[0, cp[:-1]]
+        hazard = (cd - cd_prev) / np.clip(1 - cd_prev - cp_prev, 1e-9, None)
         rows.append(pd.DataFrame({
             "year": year, "mob": mobs, "n_loans": int(g["n_loans"].iloc[0]),
-            "cum_default_rate": cd, "cum_prepay_rate": cp,
+            "cum_default_rate": cd, "cum_prepay_rate": cp, "default_hazard_rate": hazard,
             "covid_period": (mobs >= lo) & (mobs <= hi),
         }))
     year_curves = pd.concat(rows, ignore_index=True)
@@ -156,7 +161,19 @@ def _load_sample():
     d_long = _fixed_long(d_wide, ["vintage"]).rename(columns={"rate": "cum_default_rate"})
     vfix = d_long.merge(p_long.rename(columns={"rate": "cum_prepay_rate"}), on=["vintage", "mob"])
     seg = seg_long[seg_long["segment_type"] != "all"]
-    return year_curves, vfix, seg
+
+    # Monthly band curves (for mix adjustment): same monotone fill through each band's fixed points.
+    band_rows = []
+    for (year, stype, band), g in seg.groupby(["year", "segment_type", "segment_value"]):
+        g = g.dropna(subset=["cum_default_rate"]).sort_values("mob")
+        if g.empty:
+            continue
+        knots = [0, *g["mob"]]
+        mobs = np.arange(1, max(knots) + 1)
+        band_rows.append(pd.DataFrame({"year": year, "segment_type": stype, "segment_value": band, "mob": mobs,
+                                       "cum_default_rate": pchip(knots, [0, *g["cum_default_rate"]], mobs)}))
+    seg_curves = pd.concat(band_rows, ignore_index=True)
+    return year_curves, vfix, seg, seg_curves
 
 
 def load():
@@ -164,20 +181,37 @@ def load():
     if real is not None:
         is_sample = False
         note = "Month-by-month results from the full pipeline run."
-        year_curves, vfix, seg = real
+        year_curves, vfix, seg, seg_curves = real
     else:
         is_sample = True
         note = (
             "Preview: actuals at MOB 12/24/36/60 from outputs/tables; months in between are interpolated. "
             "Run the pipeline to load the full monthly curves."
         )
-        year_curves, vfix, seg = _load_sample()
+        year_curves, vfix, seg, seg_curves = _load_sample()
     years = [y for y in config.YEARS if y in set(year_curves["year"])]
     return DashboardData(
         year_curves=year_curves[year_curves["year"].isin(years)],
         vintage_fixed=vfix[vfix["year"].isin(years)],
         segment_fixed=seg[seg["year"].isin(years)],
+        segment_curves=seg_curves[seg_curves["year"].isin(years)],
         years=years,
         is_sample=is_sample,
         source_note=note,
     )
+
+
+def mix_adjusted_curve(d, segment_type, year, mix_year):
+    """Cumulative default for ``year`` re-weighted to ``mix_year``'s borrower mix.
+
+    For each month on book: sum over bands of (mix_year's share of loans in the band) x (year's
+    cumulative default rate in that band). Bands not observed at that month are dropped and the
+    weights renormalised. Answers: "what would this vintage have done with that vintage's borrowers?"
+    """
+    rates = (d.segment_curves[(d.segment_curves["segment_type"] == segment_type) & (d.segment_curves["year"] == year)]
+             .pivot_table(index="mob", columns="segment_value", values="cum_default_rate"))
+    mix = d.segment_fixed[(d.segment_fixed["segment_type"] == segment_type) & (d.segment_fixed["year"] == mix_year)]
+    w = mix.drop_duplicates("segment_value").set_index("segment_value")["share_of_year"].reindex(rates.columns).fillna(0)
+    observed = rates.notna()
+    adj = (rates.fillna(0) * w).sum(axis=1) / (observed * w).sum(axis=1)
+    return adj.rename("cum_default_rate").reset_index()

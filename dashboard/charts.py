@@ -17,7 +17,11 @@ def calendar_label(year, mob):
 MEASURES = {
     "cum_default_rate": ("cumulative default", "Cumulative default rate"),
     "cum_prepay_rate": ("cumulative prepayment", "Cumulative prepayment rate"),
+    "default_hazard_rate": ("monthly default hazard", "Monthly default hazard (3-month avg)"),
 }
+
+# Calendar-time shading: GFC = NBER recession Dec 2007 - Jun 2009; COVID forbearance window from config.
+EVENTS = [("2007-12-01", "2009-06-30", "GFC recession"), ("2020-03-01", "2021-12-31", "COVID forbearance")]
 
 
 def loan_age(mob):
@@ -25,37 +29,91 @@ def loan_age(mob):
     return f"MOB {int(mob)}"
 
 
-def curves_figure(curves, years, colors, metric="cum_default_rate"):
-    """One line per vintage (all of them, full length). The smooth component decides which are
-    visible and grows them in."""
+def _to_date(year, mobs):
+    """Approximate calendar month a vintage reaches each MOB (mid-year origination)."""
+    start = pd.Timestamp(f"{year}-07-01")
+    return [(start + pd.DateOffset(months=int(m))).strftime("%Y-%m-%d") for m in mobs]
+
+
+def curves_figure(d, years, colors, metric="cum_default_rate", x_mode="mob", mix=None):
+    """One line per vintage plus one mix-adjusted (dashed) line per vintage, all full length.
+
+    The smooth component decides which are visible. ``mix`` = (segment_type, mix_year) re-weights
+    each vintage to mix_year's borrower mix (cumulative default only); otherwise the dashed traces
+    just repeat the actual curve and stay hidden.
+    """
+    import data as ddata
+
     verb, axis_title = MEASURES[metric]
-    max_mob = int(curves["mob"].max())
-    max_rate = float(curves[metric].max())
-    fig = go.Figure()
+    curves = d.year_curves
+    fmt = ".2%" if metric == "default_hazard_rate" else ".1%"
+    fig, ymax = go.Figure(), 0.0
+
+    def series(y):
+        g = curves[curves["year"] == y].sort_values("mob")
+        vals = g[metric]
+        if metric == "default_hazard_rate":
+            vals = vals.rolling(3, center=True, min_periods=1).mean()
+        return g["mob"].to_numpy(), vals.to_numpy()
+
+    def xs(y, mobs):
+        return _to_date(y, mobs) if x_mode == "date" else mobs
+
     for y in years:
-        d = curves[curves["year"] == y].sort_values("mob")
+        mobs, vals = series(y)
+        ymax = max(ymax, float(np.nanmax(vals)))
         fig.add_scatter(
-            x=d["mob"], y=d[metric], mode="lines", name=str(y), showlegend=False,
+            x=xs(y, mobs), y=vals, mode="lines", name=str(y), showlegend=False,
             line=dict(color=colors[y], width=2.2),
-            customdata=[calendar_label(y, m) for m in d["mob"]],
-            hovertemplate=f"<b>{y}</b>  %{{y:.1%}} {verb}  <span style='color:{THEME['text_muted']}'>%{{customdata}}</span><extra></extra>",
+            customdata=[calendar_label(y, m) if x_mode == "mob" else f"MOB {m}" for m in mobs],
+            hovertemplate=f"<b>{y}</b>  %{{y:{fmt}}} {verb}  <span style='color:{THEME['text_muted']}'>%{{customdata}}</span><extra></extra>",
         )
-    shapes, notes = [], []
     for y in years:
-        d = curves[curves["year"] == y]
-        cov = d.loc[d["covid_period"], "mob"]
-        if len(cov):
-            shapes.append(dict(type="rect", xref="x", yref="paper", x0=cov.min(), x1=cov.max(), y0=0, y1=1,
+        if mix and metric == "cum_default_rate":
+            adj = ddata.mix_adjusted_curve(d, mix[0], y, mix[1])
+            mobs, vals = adj["mob"].to_numpy(), adj["cum_default_rate"].to_numpy()
+            name = f"{y} at {mix[1]} mix"
+        else:
+            mobs, vals = series(y)
+            name = f"{y} (mix-adjusted)"
+        ymax = max(ymax, float(np.nanmax(vals)))
+        fig.add_scatter(
+            x=xs(y, mobs), y=vals, mode="lines", name=name, showlegend=False,
+            line=dict(color=colors[y], width=2.2, dash="dash"),
+            customdata=[calendar_label(y, m) if x_mode == "mob" else f"MOB {m}" for m in mobs],
+            hovertemplate=f"<b>{name}</b>  %{{y:{fmt}}}  <span style='color:{THEME['text_muted']}'>%{{customdata}}</span><extra></extra>",
+        )
+
+    shapes, notes = [], []
+    if x_mode == "date":
+        for x0, x1, text in EVENTS:
+            shapes.append(dict(type="rect", xref="x", yref="paper", x0=x0, x1=x1, y0=0, y1=1,
                                fillcolor=THEME["covid"], line=dict(width=0), layer="below"))
-            notes.append(dict(x=cov.min(), y=0.0, xref="x", yref="paper", showarrow=False, xanchor="left",
-                              yanchor="bottom", text=f" COVID forbearance · {y} vintage",
-                              font=dict(size=10, color=THEME["text_muted"])))
+            notes.append(dict(x=x0, y=0.0, xref="x", yref="paper", showarrow=False, xanchor="left",
+                              yanchor="bottom", text=f" {text}", font=dict(size=10, color=THEME["text_muted"])))
+    else:
+        for y in years:
+            g = curves[curves["year"] == y]
+            cov = g.loc[g["covid_period"], "mob"]
+            if len(cov):
+                shapes.append(dict(type="rect", xref="x", yref="paper", x0=cov.min(), x1=cov.max(), y0=0, y1=1,
+                                   fillcolor=THEME["covid"], line=dict(width=0), layer="below"))
+                notes.append(dict(x=cov.min(), y=0.0, xref="x", yref="paper", showarrow=False, xanchor="left",
+                                  yanchor="bottom", text=f" COVID forbearance · {y} vintage",
+                                  font=dict(size=10, color=THEME["text_muted"])))
     fig.update_layout(height=460, shapes=shapes, annotations=notes, hovermode="x unified",
-                      margin=dict(l=60, r=25, t=20, b=50), transition=dict(duration=0))
-    fig.update_xaxes(title=dict(text="Months on book (MOB)", font=dict(size=12)),
-                     range=[0, max_mob * 1.02], dtick=12, showspikes=True,
-                     spikecolor=THEME["border_strong"], spikethickness=1, spikedash="dot")
-    fig.update_yaxes(title=dict(text=axis_title, font=dict(size=12)), tickformat=".0%", range=[0, max_rate * 1.1])
+                      margin=dict(l=60, r=25, t=20, b=50))
+    if x_mode == "date":
+        first = _to_date(min(years), [0])[0]
+        last = max(_to_date(y, [int(curves.loc[curves["year"] == y, "mob"].max())])[0] for y in years)
+        fig.update_xaxes(title=dict(text="Calendar date (approx.)", font=dict(size=12)), range=[first, last],
+                         showspikes=True, spikecolor=THEME["border_strong"], spikethickness=1, spikedash="dot")
+    else:
+        fig.update_xaxes(title=dict(text="Months on book (MOB)", font=dict(size=12)),
+                         range=[0, int(curves["mob"].max()) * 1.02], dtick=12, showspikes=True,
+                         spikecolor=THEME["border_strong"], spikethickness=1, spikedash="dot")
+    fig.update_yaxes(title=dict(text=axis_title, font=dict(size=12)),
+                     tickformat=".1%" if metric == "default_hazard_rate" else ".0%", range=[0, ymax * 1.1])
     return fig
 
 
@@ -100,7 +158,11 @@ def score_ltv_heatmap(seg, year, mob, value_labels):
             for zr, nr in zip(z.to_numpy(), n.to_numpy())]
     scale = THEME["sequential"]
     fig = go.Figure(go.Heatmap(
-        z=z.to_numpy(), x=[value_labels(v, "ltv") for v in ltvs], y=[value_labels(v, "credit_score") for v in scores], text=text, texttemplate="%{text}",
+        z=z.to_numpy(), x=[value_labels(v, "ltv") for v in ltvs], y=[value_labels(v, "credit_score") for v in scores],
+        text=text, texttemplate="%{text}",
+        meta={"text": {"dp": 1, "suffix": [["" if pd.isna(c) or c >= 300 else "*" for c in nr] for nr in n.to_numpy()]}},
+        # one colour scale for every vintage and MOB, so tiles recolour meaningfully as filters change
+        zmin=0, zmax=float(seg.loc[seg["segment_type"] == "score_x_ltv", "cum_default_rate"].max()),
         textfont=dict(size=14, family=THEME["font_display"]),
         customdata=np.stack([n.to_numpy(), np.where(n.to_numpy() < 300, "<br><i>* Small cohort (<300 loans): low confidence</i>", "")], axis=-1),
         xgap=3, ygap=3, showscale=False,
@@ -144,7 +206,7 @@ def quarter_heatmap(vfix, metric="cum_default_rate"):
     fig = go.Figure(go.Heatmap(
         z=z.to_numpy(), x=[loan_age(m) for m in z.columns], y=rows, xgap=3, ygap=3, showscale=False,
         text=[[("" if pd.isna(v) else f"{v:.1%}") for v in row] for row in z.to_numpy()], texttemplate="%{text}",
-        textfont=dict(size=12),
+        meta={"text": {"dp": 1}}, textfont=dict(size=12), zmin=0, zmax=float(vfix[metric].max()),
         colorscale=[[i / (len(scale) - 1), c] for i, c in enumerate(scale)],
         hovertemplate=f"<b>%{{y}} vintage</b><br>%{{z:.1%}} {verb} at %{{x}}<extra></extra>",
     ))
@@ -169,6 +231,10 @@ def default_vs_prepay(vfix, colors, mob):
     fig.update_layout(height=max(380, 26 * len(vfix["vintage"].unique()) + 70), showlegend=False,
                       title=dict(text=f"Default vs prepayment by quarterly vintage · {loan_age(mob)}", font=dict(size=15)),
                       margin=dict(l=65, r=15, t=45, b=60))
-    fig.update_xaxes(tickformat=".0%", title=dict(text="Cumulative prepayment rate", font=dict(size=12)))
-    fig.update_yaxes(tickformat=".0%", title=dict(text="Cumulative default rate", font=dict(size=12)))
+    # explicit ranges per MOB: the smooth component eases the axes along with the dots
+    fig.update_xaxes(tickformat=".0%", title=dict(text="Cumulative prepayment rate", font=dict(size=12)),
+                     range=[0, float(d["cum_prepay_rate"].max()) * 1.1])
+    fig.update_yaxes(tickformat=".0%" if d["cum_default_rate"].max() > 0.03 else ".1%",
+                     title=dict(text="Cumulative default rate", font=dict(size=12)),
+                     range=[0, float(d["cum_default_rate"].max()) * 1.15])
     return fig

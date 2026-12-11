@@ -97,7 +97,7 @@ def css():
   .stTabs [role="tab"] p {{ font-size: 15px; font-weight: 500; color: {t['text_muted']}; }}
   .stTabs [aria-selected="true"] p {{ color: {t['accent']}; }}
   .stTabs [data-baseweb="tab-highlight"] {{ background: {t['accent']}; }}
-  [data-testid="stPlotlyChart"], .st-key-curves, .st-key-bars {{ background: {t['surface']};
+  [data-testid="stPlotlyChart"], [class*="st-key-sp-"] {{ background: {t['surface']};
       border: 1px solid {t['border']}; border-radius: 14px; padding: 8px; box-sizing: border-box; overflow: hidden; }}
   iframe {{ border: 1px solid {t['border']} !important; border-radius: 14px; background: {t['surface']}; }}
   [data-baseweb="select"] > div, [data-baseweb="input"] > div {{ background: {t['surface_2']}; border-color: transparent; }}
