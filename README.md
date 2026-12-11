@@ -73,6 +73,11 @@ Setting up a new machine (e.g. a laptop):
    uv run python pipeline/run_all_years.py --stages 02 03  # curves only, from saved loan tables
    ```
 
+**Adding or changing vintages:** download that year's sample into `data/raw/`, add the year to
+`YEARS` in `src/freddie/config.py`, and run the pipeline. Notebooks 00 to 02 loop over `YEARS`;
+notebook 03 does one year at a time (set `year = ...` in its Setup cell). For a one-off year
+without touching config: `uv run python pipeline/run_all_years.py --years 2012`.
+
 Optional: to keep the data somewhere else, copy `.env.example` to `.env` and set
 `FREDDIE_DATA_DIR` (and `FREDDIE_RAW_DIR` if the zips live elsewhere).
 
