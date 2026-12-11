@@ -37,3 +37,23 @@ def test_extracted_wins_over_zip(tmp_path):
 def test_missing(tmp_path):
     with pytest.raises(FileNotFoundError):
         _read(2006, "orig", tmp_path)
+
+
+def test_codes_keep_their_leading_zeros(tmp_path, monkeypatch):
+    # Regression (2026-12-11): with dtype="category", pandas 3 read "01" as the number 1, so no
+    # zero balance code ever matched "01"/"02"/... and no loan was flagged prepaid.
+    import freddie.load as load
+    from freddie.config import PERF_COLS
+
+    def row(period, dlq, zbc):
+        values = dict.fromkeys(PERF_COLS, "")
+        values.update(loan_id="F07Q10000001", period=period, current_dlq_status=dlq, zero_balance_code=zbc)
+        return "|".join(values[c] for c in PERF_COLS)
+
+    lines = [row("200701", "00", ""), row("200702", "03", ""), row("200703", "00", "01")]
+    (tmp_path / "sample_perf_2007.txt").write_text("\n".join(lines) + "\n")
+    monkeypatch.setattr(load, "RAW_DIR", tmp_path)
+
+    perf = load.load_perf(2007)
+    assert perf["zero_balance_code"].isin(["01"]).sum() == 1
+    assert perf["current_dlq_status"].tolist() == ["00", "03", "00"]
