@@ -10,7 +10,8 @@ def add_mob(df, orig_df):
     """Add months on book (``mob``) to the loan-month panel.
 
     MOB counts months from the loan's first payment date to the reporting
-    period, plus one, so it matches ``loan_age`` on unmodified loans.
+    period, plus one, so it matches ``loan_age`` on unmodified loans. Rows
+    reported before the first payment month get MOB 0 (never negative).
     ``loan_age`` is not used as the clock because Freddie Mac restarts it
     after a loan modification (User Guide, LOAN AGE), which puts a modified
     loan's months out of time order.
@@ -34,6 +35,12 @@ def add_mob(df, orig_df):
     first_payment = pd.to_datetime(first_payment, format='%Y%m')
 
     df['mob'] = (period.dt.year - first_payment.dt.year) * 12 + (period.dt.month - first_payment.dt.month) + 1
+
+    # Floor at 0 (added 2026-12-11): a few loans are reported, and even paid off, two months before
+    # their first payment date (2 loans in 2010, refinanced almost at once), which gives MOB -1.
+    # MOB 0 is already "reported before the first payment" for ~45,000 rows a year, so those
+    # months join it rather than becoming a negative age.
+    df['mob'] = df['mob'].clip(lower=0)
 
     return df
 
