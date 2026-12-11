@@ -39,6 +39,7 @@ ipython-pygments-lexers==1.2.0
     # via ipython
 jedi==0.20.2
     # via ipython
+jinja2==3.1.6
 jsonschema==4.26.0
     # via nbformat
 jsonschema-specifications==2025.9.1
@@ -52,6 +53,8 @@ jupyter-core==5.9.1
     #   nbformat
 kiwisolver==1.5.1
     # via matplotlib
+markupsafe==3.0.4
+    # via jinja2
 matplotlib==3.11.2
     # via
     #   freddie
