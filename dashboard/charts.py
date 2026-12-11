@@ -54,6 +54,21 @@ def event_mob_window(year, start, end):
     return (s - first_latest).n + 1, (e - first_earliest).n + 1
 
 
+def pct_axis(vmax, pad=1.1, target=5, hide_zero=False):
+    """Range and ticks for a 0-based percentage axis: every tick a distinct round value
+    ("0.5%, 1%, 1.5%", never "1%, 1%, 2%"). The step is 1, 2 or 5 x 10^k, whichever gives the
+    count closest to ``target``. ``hide_zero`` blanks the 0 label (where two axes meet at 0)."""
+    import math
+    top = max(float(vmax) if vmax == vmax else 0.0, 1e-4) * pad
+    mag = 10 ** math.floor(math.log10(top / target))
+    step = min((m * mag for m in (1, 2, 5, 10)), key=lambda st: abs(top / st - target))
+    vals = [i * step for i in range(int(top / step + 1e-9) + 1)]
+    text = [f"{v * 100:.4f}".rstrip("0").rstrip(".") + "%" for v in vals]
+    if hide_zero:
+        text[0] = ""
+    return dict(range=[0, top], tickmode="array", tickvals=vals, ticktext=text)
+
+
 def loan_age(mob):
     """Short months-on-book label for controls and titles."""
     return f"MOB {int(mob)}"
@@ -151,8 +166,7 @@ def curves_figure(d, years, colors, metric="cum_default_rate", x_mode="mob", mix
         fig.update_xaxes(title=dict(text="Months on book (MOB)", font=dict(size=12)),
                          range=[0, int(curves["mob"].max()) * 1.02], dtick=12, showspikes=True,
                          spikecolor=THEME["border_strong"], spikethickness=1, spikedash="dot")
-    fig.update_yaxes(title=dict(text=axis_title, font=dict(size=12)),
-                     tickformat=".1%" if metric == "default_hazard_rate" else ".0%", range=[0, ymax * 1.1])
+    fig.update_yaxes(title=dict(text=axis_title, font=dict(size=12)), **pct_axis(ymax))
     info = {
         "cum_default_rate": "Share of each vintage's loans that reached default (90+ days past due<br>"
                             "or a loss event) by each month on book.",
@@ -204,8 +218,7 @@ def bars_figure(seg, segment_type, years, colors, mob, order, value_labels, segm
         )
     fig.update_layout(barmode="group", bargap=0.22, bargroupgap=0.06, height=410,
                       margin=dict(l=60, r=20, t=52, b=45))
-    fig.update_yaxes(title=dict(text="Cumulative default rate", font=dict(size=12)),
-                     tickformat=".0%", range=[0, max_rate * 1.12])
+    fig.update_yaxes(title=dict(text="Cumulative default rate", font=dict(size=12)), **pct_axis(max_rate, 1.12))
     fig.update_xaxes(showgrid=False)
     name = segment_label or "segment"
     name = name if name[:2].isupper() else name[0].lower() + name[1:]   # "credit score (FICO)", "LTV"
@@ -264,7 +277,7 @@ def mix_bars(seg, segment_type, years, colors, order, value_labels):
                     customdata=g["n_loans"],
                     hovertemplate=f"<b>{y} vintage</b> · %{{y}}<br>%{{x:.0%}} of originations (%{{customdata:,.0f}} loans)<extra></extra>")
     fig.update_layout(barmode="group", height=360, showlegend=False, margin=dict(l=110, r=10, t=52, b=40))
-    fig.update_xaxes(tickformat=".0%", title=None)
+    fig.update_xaxes(title=None, **pct_axis(d["share_of_year"].max(), 1.05))
     fig.update_yaxes(autorange="reversed", showgrid=False)
     header(fig, "Origination mix · share of each vintage",
            "How each vintage's loans split across the bands at origination.<br>"
@@ -318,9 +331,8 @@ def default_vs_prepay(vfix, colors, mob):
            "Up = more defaults, right = more early payoffs. Change the month on book<br>"
            "and each dot moves to where that vintage stood at that age.")
     # explicit ranges per MOB: the smooth component eases the axes along with the dots
-    fig.update_xaxes(tickformat=".0%", title=dict(text="Cumulative prepayment rate", font=dict(size=12)),
-                     range=[0, float(np.nanmax([d["cum_prepay_rate"].max(), 0.01])) * 1.1])
-    fig.update_yaxes(tickformat=".0%" if d["cum_default_rate"].max() > 0.03 else ".1%",
-                     title=dict(text="Cumulative default rate", font=dict(size=12)),
-                     range=[0, float(np.nanmax([d["cum_default_rate"].max(), 0.001])) * 1.15])
+    fig.update_xaxes(title=dict(text="Cumulative prepayment rate", font=dict(size=12)),
+                     **pct_axis(np.nanmax([d["cum_prepay_rate"].max(), 0.01]), hide_zero=True))
+    fig.update_yaxes(title=dict(text="Cumulative default rate", font=dict(size=12)),
+                     **pct_axis(np.nanmax([d["cum_default_rate"].max(), 0.001]), 1.15))
     return fig
