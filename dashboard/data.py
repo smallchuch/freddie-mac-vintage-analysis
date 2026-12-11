@@ -21,35 +21,31 @@ import pandas as pd
 from freddie import config
 
 SEGMENT_LABELS = {
-    "credit_score": "Credit score",
-    "ltv": "Loan-to-value (loan as % of home value)",
-    "cltv": "Loan-to-value incl. second mortgages",
-    "dti": "Debt-to-income (repayments as % of income)",
+    "credit_score": "Credit score (FICO)",
+    "ltv": "LTV",
+    "cltv": "CLTV (incl. second liens)",
+    "dti": "DTI",
     "loan_purpose": "Loan purpose",
-    "occupancy": "Property use",
-    "first_time_homebuyer": "First home buyer",
-    "channel": "How the loan was arranged",
+    "occupancy": "Occupancy",
+    "first_time_homebuyer": "First-time buyer",
+    "channel": "Origination channel",
     "state": "State (top 10)",
 }
 
 _PCT_TYPES = {"ltv", "cltv", "dti"}
-_VALUE_TEXT = {"Retail": "Direct (retail)", "Broker": "Mortgage broker", "Correspondent": "Via another lender",
-               "TPO (unspecified)": "Third party (unspecified)", "Cash-out refi": "Refinance, cash out",
-               "No cash-out refi": "Refinance, no cash out", "Refi (unspecified)": "Refinance (unspecified)",
-               "Owner occupied": "Owner-occupier", "Investor": "Investment property"}
+_VALUE_TEXT = {"TPO (unspecified)": "Third-party (unspecified)", "Cash-out refi": "Cash-out refinance",
+               "No cash-out refi": "Rate/term refinance", "Refi (unspecified)": "Refinance (unspecified)",
+               "Owner occupied": "Owner-occupied", "Investor": "Investment",
+               "First home buyer": "First-time buyer", "Not first home buyer": "Repeat buyer"}
 
 
 def value_label(value, segment_type=None):
-    """Plain-language band names: '<=60' -> 'Up to 60%', '60-80' -> '60–80%', 'Broker' -> 'Mortgage broker'."""
+    """Band names in standard credit terms: '<=60' -> '≤60%', '60-80' -> '60–80%'."""
     v = str(value)
     if segment_type in _PCT_TYPES and v != config.UNKNOWN:
-        if v.startswith("<="):
-            return f"Up to {v[2:]}%"
-        if v.startswith(">"):
-            return f"Over {v[1:]}%"
-        return v.replace("-", "–") + "%"
-    if segment_type == "credit_score" and v != config.UNKNOWN:
-        return v.replace("<", "Under ").replace("-", "–")
+        return v.replace("<=", "≤").replace("-", "–") + "%"
+    if segment_type == "credit_score":
+        return v.replace("-", "–")
     return _VALUE_TEXT.get(v, v)
 
 # Display order for banded segments (worst to best credit, Unknown last)
@@ -172,8 +168,8 @@ def load():
     else:
         is_sample = True
         note = (
-            "Preview: the figures at 1, 2, 3 and 5 years are real results; the months in between are smoothed "
-            "for this preview. Run the pipeline to load the full month-by-month results."
+            "Preview: actuals at MOB 12/24/36/60 from outputs/tables; months in between are interpolated. "
+            "Run the pipeline to load the full monthly curves."
         )
         year_curves, vfix, seg = _load_sample()
     years = [y for y in config.YEARS if y in set(year_curves["year"])]

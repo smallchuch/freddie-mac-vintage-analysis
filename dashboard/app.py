@@ -32,32 +32,32 @@ dots = "".join(
     for k in ("vint", "svint", "hy") for i, y in enumerate(d.years)
 )
 st.markdown(f"<style>{dots}</style>", unsafe_allow_html=True)
-badge = ('<span class="badge warn" title="{}">preview data · exact at 1, 2, 3 and 5 years</span>'.format(d.source_note)
+badge = ('<span class="badge warn" title="{}">preview · actuals at MOB 12/24/36/60</span>'.format(d.source_note)
          if d.is_sample else "")
-st.markdown(f'<p class="eyebrow">Freddie Mac mortgages · how loans perform by the year they were made {badge}</p>',
+st.markdown(f'<p class="eyebrow">Freddie Mac single-family · vintage analysis {badge}</p>',
             unsafe_allow_html=True)
 
-MEASURE = {"Defaulted": "cum_default_rate", "Paid off early": "cum_prepay_rate"}
-tab_curves, tab_seg, tab_cmp = st.tabs(["Over the life of the loan", "By borrower type", "By quarter"])
+MEASURE = {"Default": "cum_default_rate", "Prepayment": "cum_prepay_rate"}
+tab_curves, tab_seg, tab_cmp = st.tabs(["Vintage curves", "Segment analysis", "Quarterly vintages"])
 
 with tab_curves:
     c1, c2, c3 = st.columns([1.2, 2.2, 1])
-    measure = c1.segmented_control("Show", list(MEASURE), default="Defaulted", key="metric") or "Defaulted"
-    picked = c2.pills("Year loans were made", d.years, default=d.years, selection_mode="multi", key="vint") or []
-    focus = c3.selectbox("Highlight", ["None", *d.years], key="focus")
+    measure = c1.segmented_control("Measure", list(MEASURE), default="Default", key="metric") or "Default"
+    picked = c2.pills("Vintage", d.years, default=d.years, selection_mode="multi", key="vint") or []
+    focus = c3.selectbox("Highlight vintage", ["None", *d.years], key="focus")
     metric = MEASURE[measure]
     fig = charts.curves_figure(d.year_curves, d.years, colors, metric)
     smooth_plot(fig, ids=d.years, selected=picked, focus=None if focus == "None" else focus, kind="lines",
-                replay=metric, label="Year {year}<span>month {mob}</span>", key="curves")
+                replay=metric, label="Year {year}<span>MOB {mob}</span>", key="curves")
 
 with tab_seg:
     seg_types = [s for s in ddata.SEGMENT_LABELS if s in set(d.segment_fixed["segment_type"])]
     mobs = sorted(d.segment_fixed["mob"].unique())
     c1, c2, c3 = st.columns([1.4, 2.2, 1.2])
-    seg_type = c1.selectbox("Group borrowers by", seg_types, format_func=ddata.SEGMENT_LABELS.get, key="seg")
-    spicked = c2.pills("Year loans were made", d.years, default=d.years, selection_mode="multi", key="svint") or []
-    mob = c3.segmented_control("Loan age", mobs, default=36 if 36 in mobs else mobs[-1],
-                               format_func=charts.loan_age, key="smob") or mobs[-1]
+    seg_type = c1.selectbox("Segment", seg_types, format_func=ddata.SEGMENT_LABELS.get, key="seg")
+    spicked = c2.pills("Vintage", d.years, default=d.years, selection_mode="multi", key="svint") or []
+    mob = c3.segmented_control("Months on book", mobs, default=36 if 36 in mobs else mobs[-1],
+                               format_func=str, key="smob") or mobs[-1]
     order = ddata.BAND_ORDER.get(seg_type)
 
     def labels(v, t=seg_type):
@@ -69,7 +69,7 @@ with tab_seg:
 
     left, right = st.columns(2)
     with left:
-        hy = st.segmented_control("Year for the score × loan-to-value grid", d.years,
+        hy = st.segmented_control("Vintage for the FICO × LTV grid", d.years,
                                   default=2007 if 2007 in d.years else d.years[0], key="hy",
                                   label_visibility="collapsed") or d.years[0]
         st.plotly_chart(charts.score_ltv_heatmap(d.segment_fixed, hy, mob, ddata.value_label), **PLOT)
@@ -81,9 +81,9 @@ with tab_seg:
 with tab_cmp:
     mobs = sorted(d.vintage_fixed["mob"].unique())
     c1, c2 = st.columns(2)
-    m = c1.segmented_control("Show ", list(MEASURE), default="Defaulted", key="qm") or "Defaulted"
-    sm = c2.segmented_control("Loan age ", mobs, default=36 if 36 in mobs else mobs[-1],
-                              format_func=charts.loan_age, key="sm") or mobs[-1]
+    m = c1.segmented_control("Measure ", list(MEASURE), default="Default", key="qm") or "Default"
+    sm = c2.segmented_control("Months on book ", mobs, default=36 if 36 in mobs else mobs[-1],
+                              format_func=str, key="sm") or mobs[-1]
     left, right = st.columns(2)
     left.plotly_chart(charts.quarter_heatmap(d.vintage_fixed, MEASURE[m]), **PLOT)
     right.plotly_chart(charts.default_vs_prepay(d.vintage_fixed, colors, sm), **PLOT)
