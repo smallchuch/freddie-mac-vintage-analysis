@@ -101,3 +101,15 @@ def test_loss_code_check_counts_exits_that_were_never_90dpd():
     assert check.loc["15"].tolist() == [2, 1]
     assert check.loc["03"].tolist() == [1, 1]
     assert check.loc["09"].tolist() == [0, 0]
+
+
+def test_mob_never_negative_for_loans_paid_off_before_their_first_payment():
+    # Real case from 2010: first payment due 201010, paid off (code 01) in 201008 -> MOB -1.
+    orig = pd.DataFrame({"loan_id": ["F10Q30018307"], "first_payment_date": ["201010"]})
+    perf = pd.DataFrame(
+        [("F10Q30018307", "201008", "00", "01")],
+        columns=["loan_id", "period", "current_dlq_status", "zero_balance_code"],
+    )
+    _, loans = build_panel(perf, orig)
+    assert loans.loc["F10Q30018307", "first_event"] == "prepaid"
+    assert loans.loc["F10Q30018307", "event_mob"] == 0
