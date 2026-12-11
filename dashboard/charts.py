@@ -67,11 +67,9 @@ def animated_vintage_curves(curves, years, colors, metric="cum_default_rate", fo
             ))
             h = d.tail(1)
             heads.append(go.Scatter(
-                x=h["mob"], y=h[metric], mode="markers+text", showlegend=False, hoverinfo="skip",
+                x=h["mob"], y=h[metric], mode="markers", showlegend=False, hoverinfo="skip",
                 opacity=0.25 if dim else 1.0,
                 marker=dict(size=9, color=colors[y], line=dict(width=2, color=THEME["surface"])),
-                text=[f"  <b>{y}</b> {v:.1%}" for v in h[metric]], textposition="middle right",
-                textfont=dict(color=THEME["text"], size=12, family=THEME["font"]), cliponaxis=False,
             ))
         label_trace = go.Scatter(
             x=[max_mob * 0.01], y=[max_rate * 1.05], mode="text", showlegend=False, hoverinfo="skip",
@@ -94,8 +92,8 @@ def animated_vintage_curves(curves, years, colors, metric="cum_default_rate", fo
     frames = [go.Frame(name=str(m), data=traces(m)) for m in mobs]
     fig = go.Figure(data=traces(0), frames=frames)
     fig.update_layout(height=470, shapes=shapes, annotations=notes,
-                      hovermode="x unified", margin=dict(l=60, r=110, t=20, b=45))
-    fig.update_xaxes(title=None, range=[0, max_mob * 1.04], dtick=12, ticksuffix="", showspikes=True,
+                      hovermode="x unified", margin=dict(l=60, r=30, t=20, b=45))
+    fig.update_xaxes(title=None, range=[0, max_mob * 1.02], dtick=12, ticksuffix="", showspikes=True,
                      spikecolor=THEME["border_strong"], spikethickness=1, spikedash="dot")
     fig.update_yaxes(title=dict(text=label, font=dict(size=11)), tickformat=".0%", range=[0, max_rate * 1.1])
     fig.add_annotation(x=1, y=0, xref="paper", yref="paper", xanchor="right", yanchor="top", yshift=-22,
