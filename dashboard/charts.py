@@ -41,6 +41,19 @@ def header(fig, title, info):
 SMALL_NOTE = "* Faded with an asterisk: fewer than 300 loans, so treat the rate with caution."
 
 
+def _rgba(hex_color, alpha):
+    h = hex_color.lstrip("#")
+    return f"rgba({int(h[0:2], 16)},{int(h[2:4], 16)},{int(h[4:6], 16)},{alpha})"
+
+
+def event_mob_window(year, start, end):
+    """MOBs during which any loan of a vintage originated in ``year`` was inside a calendar event,
+    assuming first payments spread over Feb..Jan of the following year (same basis as the date axis)."""
+    s, e = pd.Period(start[:7], "M"), pd.Period(end[:7], "M")
+    first_earliest, first_latest = pd.Period(f"{year}-02", "M"), pd.Period(f"{year + 1}-01", "M")
+    return (s - first_latest).n + 1, (e - first_earliest).n + 1
+
+
 def loan_age(mob):
     """Short months-on-book label for controls and titles."""
     return f"MOB {int(mob)}"
@@ -52,7 +65,7 @@ def _to_date(year, mobs):
     return [(start + pd.DateOffset(months=int(m))).strftime("%Y-%m-%d") for m in mobs]
 
 
-def curves_figure(d, years, colors, metric="cum_default_rate", x_mode="mob", mix=None):
+def curves_figure(d, years, colors, metric="cum_default_rate", x_mode="mob", mix=None, shade_years=None):
     """One line per vintage plus one mix-adjusted (dashed) line per vintage, all full length.
 
     The smooth component decides which are visible. ``mix`` = (segment_type, mix_year) re-weights
@@ -110,14 +123,22 @@ def curves_figure(d, years, colors, metric="cum_default_rate", x_mode="mob", mix
             notes.append(dict(x=x0, y=1.0, xref="x", yref="paper", showarrow=False, xanchor="left",
                               yanchor="bottom", yshift=1, text=f" {text}", font=dict(size=10, color=THEME["text_muted"])))
     else:
-        for y in years:
-            g = curves[curves["year"] == y]
-            cov = g.loc[g["covid_period"], "mob"]
-            if len(cov):
-                shapes.append(dict(type="rect", xref="x", yref="paper", x0=cov.min(), x1=cov.max(), y0=0, y1=1,
-                                   fillcolor=THEME["covid"], line=dict(width=0), layer="below"))
-                notes.append(dict(x=cov.min(), y=1.0, xref="x", yref="paper", showarrow=False, xanchor="left",
-                                  yanchor="bottom", yshift=1, text=f" COVID forbearance · {y} vintage",
+        # MOB view: each event lands at a different loan age per vintage, so each selected vintage
+        # gets its own band, tinted in its colour; one label per event at its earliest band
+        for x0, x1, text in EVENTS:
+            first = None
+            for y in (years if shade_years is None else shade_years):
+                lo, hi = event_mob_window(y, x0, x1)
+                top = int(curves.loc[curves["year"] == y, "mob"].max())
+                lo, hi = max(lo, 0), min(hi, top)
+                if lo > hi:
+                    continue
+                shapes.append(dict(type="rect", xref="x", yref="paper", x0=lo, x1=hi, y0=0, y1=1,
+                                   fillcolor=_rgba(colors[y], 0.08), line=dict(width=0), layer="below"))
+                first = lo if first is None else min(first, lo)
+            if first is not None:
+                notes.append(dict(x=first, y=1.0, xref="x", yref="paper", showarrow=False, xanchor="left",
+                                  yanchor="bottom", yshift=1, text=f" {text}",
                                   font=dict(size=10, color=THEME["text_muted"])))
     fig.update_layout(height=460, shapes=shapes, annotations=notes, hovermode="x unified",
                       margin=dict(l=60, r=25, t=20, b=50))
@@ -141,10 +162,12 @@ def curves_figure(d, years, colors, metric="cum_default_rate", x_mode="mob", mix
     }[metric]
     if mix:
         info += f"<br><br>Dashed: each vintage re-weighted to the {mix[1]} vintage's<br>{ddata.SEGMENT_LABELS.get(mix[0], mix[0])} mix. The gap to the solid line is the part<br>explained by who was lent to rather than when."
+        parts = [f"{lab} {sh:.0%}" for lab, sh in ddata.mix_shares(d, *mix)]
+        info += f"<br><br>{mix[1]} mix: " + "<br>".join(", ".join(parts[i:i + 4]) for i in range(0, len(parts), 4))
     if x_mode == "date":
         info += "<br><br>Shaded: GFC recession and COVID forbearance periods."
     else:
-        info += "<br><br>Shaded: COVID forbearance months, where defaults are understated."
+        info += "<br><br>Shaded in each vintage's colour: the loan ages it spent in the GFC recession<br>and in COVID forbearance (when 90+ DPD partly reflects payment holidays)."
     header(fig, f"{axis_title} by vintage", info)
     # extra headroom: event labels get their own row between the title and the plot
     fig.update_layout(margin=dict(t=74))

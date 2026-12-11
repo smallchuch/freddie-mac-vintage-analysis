@@ -142,7 +142,24 @@ function drawLines(s, d) {
     .then(() => growLines(s, d, d.ids.map((_, i) => i).filter(i => isSel(d, i)), d.grow_ms));
 }
 
+// event bands (shapes) for vintages being added/removed fade in/out instead of popping
+function fadeShapes(s, d, prev) {
+  const key = sh => JSON.stringify([sh.x0, sh.x1, sh.fillcolor]);
+  const was = (prev.figure.layout.shapes || []), now = (d.figure.layout.shapes || []);
+  if (JSON.stringify(was) === JSON.stringify(now)) return;
+  const nowKeys = new Set(now.map(key)), wasKeys = new Set(was.map(key));
+  const all = [...now, ...was.filter(sh => !nowKeys.has(key(sh)))];
+  if (JSON.stringify((prev.figure.layout.annotations || [])) !== JSON.stringify(d.figure.layout.annotations || [])) {
+    Plotly.relayout(s.gd, {annotations: d.figure.layout.annotations || []});
+  }
+  tween(s, d.style_ms * 2, p => {
+    Plotly.relayout(s.gd, {shapes: all.map(sh => Object.assign({}, sh, {
+      opacity: nowKeys.has(key(sh)) ? (wasKeys.has(key(sh)) ? 1 : p) : 1 - p}))});
+  }, "shapes").then(done => { if (done) Plotly.relayout(s.gd, {shapes: now}); });
+}
+
 function updateLines(s, d, prev) {
+  fadeShapes(s, d, prev);
   const n = d.ids.length;
   const added = [...Array(n).keys()].filter(i => isSel(d, i) && !isSel(prev, i));
   // data changed under the same ids (e.g. a different mix year): glide each line to its new values

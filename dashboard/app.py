@@ -60,7 +60,8 @@ with tab_curves:
     mix = (mix_seg, mix_year) if can_mix and mix_year else None
     x_mode = "date" if x_label == "Calendar date" else "mob"
 
-    fig = charts.curves_figure(d, d.years, colors, metric, x_mode, mix)
+    fig = charts.curves_figure(d, d.years, colors, metric, x_mode, mix,
+                                shade_years=[y for y in d.years if y in picked])
     ids = [*d.years, *[f"{y}-adj" for y in d.years]]
     selected = [y for y in d.years if y in picked]
     if mix:
