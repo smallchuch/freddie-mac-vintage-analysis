@@ -98,7 +98,7 @@ ORIG_DTYPES = {
         "pre_harp_loan_id": "string",
         "special_eligibility_program": "category",
         "harp_flag": "category",
-        "property_valuation_method": "category", # 1/2/3/9 codes
+        "property_valuation_method": "string",   # 1/2/3/9 codes (string: see PERF_DTYPES note)
         "interest_only_flag": "category",
         "vantage_score": "Int64",                # blank for older loans
     }
@@ -141,16 +141,19 @@ PERF_COLS = [
         "bankruptcy_cramdown_costs",         # 35
     ]
 
+# Code columns that look like numbers ("01", "09") must be read as "string", NOT "category":
+# from pandas 3, read_csv(dtype="category") turns all-numeric codes into numbers, so "01" becomes 1
+# and isin(["01"]) silently matches nothing (found 2026-12-11: no prepayments were being flagged).
 PERF_DTYPES = {
         "loan_id": "string",
         "period": "string",                        # YYYYMM, convert in stage 01
         "current_upb": "float64",
-        "current_dlq_status": "category",          # text: keeps "00" and "RA"
+        "current_dlq_status": "string",            # text: keeps "00" and "RA" (see note above)
         "loan_age": "Int64",
         "remaining_months": "Int64",
         "defect_settlement_date": "string",
         "modification_flag": "category",
-        "zero_balance_code": "category",           # "01", "03"... text keeps the leading zero
+        "zero_balance_code": "string",             # "01", "03"... text keeps the leading zero (see note above)
         "zero_balance_date": "string",
         "current_interest_rate": "float64",
         "current_non_int_bearing_upb": "float64",

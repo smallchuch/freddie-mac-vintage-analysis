@@ -98,6 +98,10 @@ def run_stage_01(year, processed_dir=None, tables_dir=None):
 
     loan_table = loan_table.reset_index()  # keep loan_id
     validate_loan_table(loan_table, name=f"loan_table_{year}")
+    if not (loan_table["first_event"] == "prepaid").any():
+        # Every real vintage has thousands of payoffs; none means the zero balance codes were
+        # misread (e.g. "01" parsed as the number 1), not that nobody prepaid.
+        raise ValueError(f"loan_table_{year}: no prepaid loans at all, check zero_balance_code parsing")
 
     path = loan_table_path(year, processed_dir)
     loan_table.to_parquet(path, index=False)
