@@ -10,3 +10,7 @@ font = "sans serif"
 
 [browser]
 gatherUsageStats = false
+
+[server]
+# Serves dashboard/static (a local copy of plotly.js for the animated charts)
+enableStaticServing = true

@@ -22,15 +22,35 @@ from freddie import config
 
 SEGMENT_LABELS = {
     "credit_score": "Credit score",
-    "ltv": "LTV",
-    "cltv": "CLTV",
-    "dti": "DTI",
+    "ltv": "Loan-to-value (loan as % of home value)",
+    "cltv": "Loan-to-value incl. second mortgages",
+    "dti": "Debt-to-income (repayments as % of income)",
     "loan_purpose": "Loan purpose",
-    "occupancy": "Occupancy",
+    "occupancy": "Property use",
     "first_time_homebuyer": "First home buyer",
-    "channel": "Channel",
+    "channel": "How the loan was arranged",
     "state": "State (top 10)",
 }
+
+_PCT_TYPES = {"ltv", "cltv", "dti"}
+_VALUE_TEXT = {"Retail": "Direct (retail)", "Broker": "Mortgage broker", "Correspondent": "Via another lender",
+               "TPO (unspecified)": "Third party (unspecified)", "Cash-out refi": "Refinance, cash out",
+               "No cash-out refi": "Refinance, no cash out", "Refi (unspecified)": "Refinance (unspecified)",
+               "Owner occupied": "Owner-occupier", "Investor": "Investment property"}
+
+
+def value_label(value, segment_type=None):
+    """Plain-language band names: '<=60' -> 'Up to 60%', '60-80' -> '60–80%', 'Broker' -> 'Mortgage broker'."""
+    v = str(value)
+    if segment_type in _PCT_TYPES and v != config.UNKNOWN:
+        if v.startswith("<="):
+            return f"Up to {v[2:]}%"
+        if v.startswith(">"):
+            return f"Over {v[1:]}%"
+        return v.replace("-", "–") + "%"
+    if segment_type == "credit_score" and v != config.UNKNOWN:
+        return v.replace("<", "Under ").replace("-", "–")
+    return _VALUE_TEXT.get(v, v)
 
 # Display order for banded segments (worst to best credit, Unknown last)
 BAND_ORDER = {
@@ -147,13 +167,13 @@ def load():
     real = _load_real()
     if real is not None:
         is_sample = False
-        note = "Real month-by-month curves from the pipeline (data/processed)."
+        note = "Month-by-month results from the full pipeline run."
         year_curves, vfix, seg = real
     else:
         is_sample = True
         note = (
-            "SAMPLE CURVES: values at MOB 12/24/36/60 are the real pipeline outputs (outputs/tables); "
-            "the months in between are a smooth fill for the mock-up. Run the pipeline locally to load real monthly curves."
+            "Preview: the figures at 1, 2, 3 and 5 years are real results; the months in between are smoothed "
+            "for this preview. Run the pipeline to load the full month-by-month results."
         )
         year_curves, vfix, seg = _load_sample()
     years = [y for y in config.YEARS if y in set(year_curves["year"])]
