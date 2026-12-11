@@ -1,0 +1,6 @@
+project:
+  type: default
+  # the slide palette and fonts are generated from dashboard/theme.py before every render
+  pre-render: python make_theme.py
+  render:
+    - findings.qmd

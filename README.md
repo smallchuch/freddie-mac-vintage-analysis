@@ -105,3 +105,20 @@ It reads only aggregate tables. With `data/processed/vintage_curves.parquet` and
 `segment_curves.parquet` present (run stages 02 and 03), it shows the real month-by-month curves;
 otherwise it falls back to the committed fixed-MOB tables in `outputs/tables` and labels the curves
 between MOB 12/24/36/60 as sample. All colours and fonts live in `dashboard/theme.py`.
+
+## Findings presentation
+
+`presentation/findings.qmd` is a Quarto (revealjs) deck of the project's findings, styled like the
+dashboard: it reuses the dashboard's data loader, Plotly template and charts, and its palette and
+fonts are generated from `dashboard/theme.py` before every render. Like the dashboard it reads
+aggregate tables only, and every number in its text is computed from them.
+
+Install [Quarto](https://quarto.org/docs/get-started/) (1.4 or later), then:
+
+```bash
+uv run quarto render presentation     # writes presentation/findings.html (one self-contained file)
+uv run quarto preview presentation    # live preview while editing
+```
+
+With `data/processed/*_curves.parquet` present it shows the real monthly curves; on a fresh clone
+it falls back to the committed fixed-MOB tables and marks the cover "Preview data".

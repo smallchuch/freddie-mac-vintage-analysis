@@ -1,0 +1,271 @@
+---
+pagetitle: "Freddie Mac Vintage Analysis · Findings"
+format:
+  revealjs:
+    theme: [default, _tokens.scss, deck.scss]
+    width: 1280
+    height: 720
+    margin: 0.06
+    center: false
+    slide-number: c/t
+    transition: fade
+    transition-speed: fast
+    hash: true
+    controls: true
+    progress: true
+    embed-resources: true
+    include-in-header:
+      text: |
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Inter:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+        <script src="plotly.min.js"></script>
+execute:
+  echo: false
+  warning: false
+jupyter: python3
+---
+
+```{python}
+# Everything on these slides comes from aggregate tables through the dashboard's loader
+# (deck.py): never loan-level data. Numbers in the text are computed, not typed.
+import deck
+from deck import pct, D, COLORS
+
+F = deck.facts()
+W, R = F["worst"], F["recent"]               # worst vintage at MOB 36, most recent vintage
+Y = deck.YEARS
+first, gfc_years = Y[0], [y for y in Y if y < 2009]
+post = [y for y in Y if y >= 2009]
+show = deck.show
+
+q = D.vintage_fixed[D.vintage_fixed["mob"] == 36].set_index("vintage")["cum_default_rate"]
+worst_q, best_q = q.idxmax(), q.idxmin()
+fmt_q = lambda v: f"{v[:4]} {v[4:]}"
+sample_badge = ('<span class="badge">Preview data · months between MOB 12/24/36/60 interpolated</span>'
+                if F["is_sample"] else "")
+```
+
+## {.cover background-color="#3D2E4F" background-gradient="radial-gradient(120% 135% at 12% 4%, #5C4577 0%, #3D2E4F 52%, #2C2039 100%)"}
+
+```{python}
+#| output: asis
+deck.raw(deck.cover_sparkline_svg())
+deck.raw(f"""
+<div class="cover-kick">Vintage analysis &nbsp;·&nbsp; Freddie Mac single-family loans</div>
+<div class="cover-rule"></div>
+<h1>When a Loan Was Written Mattered More Than Who It Was Written To</h1>
+<p class="subtitle">Cumulative default and prepayment by origination year: {", ".join(map(str, Y))}</p>
+<div class="author">Evan Reynolds {sample_badge}</div>
+<div class="cover-meta">
+  <div class="cm"><span class="cm-n">{F['n_loans']:,}</span><span class="cm-l">Loans</span></div>
+  <div class="cm"><span class="cm-n">{len(Y)}</span><span class="cm-l">Vintages</span></div>
+  <div class="cm"><span class="cm-n">{max(F['max_mob'].values())}</span><span class="cm-l">Months observed (max)</span></div>
+  <div class="cm"><span class="cm-n">{pct(F['mob36'][W])}</span><span class="cm-l">{W} default by MOB 36</span></div>
+</div>
+""")
+```
+
+## The Short Version {kick="Executive summary"}
+
+::: {.hero-wrap}
+::: {.hero-col}
+::: {.hero-num}
+`{python} pct(F["mob36"][W])`<span class="arrow">→</span>`{python} pct(F["adj"]["credit_score"])`
+<small>`{python} W` default by MOB 36, actual vs at the `{python} R` FICO mix</small>
+:::
+:::
+::: {.hero-col}
+Across **`{python} f"{F['n_loans']:,}"` loans** from four origination years:
+
+- **Vintage drives the gap:** the `{python} W` vintage had defaulted `{python} f"{F['ratio36']:.0f}"`× as often as `{python} R` by MOB 36
+- **Borrower mix explains about a third:** giving `{python} W` the `{python} R` FICO mix only brings `{python} pct(F["mob36"][W])` down to `{python} pct(F["adj"]["credit_score"])`
+- **The calendar sets the timing:** the pre-crisis vintages' default hazard peaks around `{python} F["peak"][W][2]` and the later ones' around `{python} F["peak"][R][2]`, at very different loan ages
+:::
+:::
+
+[The rest, roughly two thirds, is *when*: house prices, the economy and underwriting standards that a FICO band does not capture.]{.takeaway}
+
+## The Data {kick="The data"}
+
+```{python}
+#| output: asis
+context = {2006: "Pre-crisis", 2007: "Peak of the boom", 2010: "Post-crisis", 2016: "Normal times"}
+tiles = "".join(
+    f'<div class="tile"><div class="lbl"><i style="background:{COLORS[y]}"></i>{y} · {context.get(y, "")}</div>'
+    f'<div class="val">{pct(F["mob36"][y])}</div>'
+    f'<div class="sub">cumulative default at MOB 36<br>{F["n_per_year"]:,} loans · observed {F["max_mob"][y]} months</div></div>'
+    for y in Y)
+deck.raw(f'<div class="tiles">{tiles}</div>')
+```
+
+- **Source:** Freddie Mac Single-Family Loan-Level *sample* files, `{python} f"{F['n_per_year']:,}"` loans per origination year, followed month by month to the latest reporting date
+- **Vintage:** loans grouped by origination year. **MOB:** months on book, the loan's age
+- **Default:** first time a loan is 90+ days past due, or leaves the book through a loss event (short sale, third-party sale, REO, note sale)
+- **Cumulative default rate:** share of the vintage's loans that have defaulted by a given MOB
+
+## Vintage Curves {kick="Default"}
+
+```{python}
+#| output: asis
+deck.raw(deck.legend_html())
+```
+
+```{python}
+#| output: asis
+show(deck.curves("cum_default_rate", "mob", height=410))
+```
+
+[**`{python} " and ".join(map(str, gfc_years))` default far faster and far more than `{python} " and ".join(map(str, post))`** at every loan age: `{python} pct(F["mob60"][W])` of `{python} W` loans had defaulted by MOB 60, against `{python} pct(F["mob60"][2010])` of 2010 loans.]{.takeaway}
+
+## The Same Curves in Calendar Time {kick="Timing"}
+
+```{python}
+#| output: asis
+show(deck.curves("cum_default_rate", "date", height=440, info=(
+    "Each vintage's cumulative default rate plotted against the approximate calendar month<br>"
+    "(origination taken as mid-year). Shaded: GFC recession (Dec 2007 to Jun 2009)<br>"
+    "and the COVID forbearance window (Mar 2020 to Dec 2021).")))
+```
+
+[**The `{python} " and ".join(map(str, gfc_years))` curves climb through the same 2008 to 2011 window; `{python} R`'s one step up lands in COVID.** Defaults follow the calendar, not just the loan's age.]{.takeaway}
+
+## When Risk Peaks {kick="Default hazard"}
+
+```{python}
+#| output: asis
+deck.raw(deck.legend_html())
+```
+
+```{python}
+#| output: asis
+show(deck.curves("default_hazard_rate", "date", height=420, end_labels=False, info=(
+    "Default hazard: defaults in the month divided by loans still active at the start of it,<br>"
+    "smoothed over 6 months. It shows when risk peaks, not how much has built up.<br>"
+    "Shaded: GFC recession and COVID forbearance.")))
+```
+
+[**`{python} first` and `{python} W` peak in the same month, about `{python} F["peak"][W][2]`, at different loan ages** (MOB `{python} F["peak"][first][0]` and MOB `{python} F["peak"][W][0]`). Then every vintage, `{python} 2020 - R` to `{python} 2020 - first` years old, spikes together in 2020 as COVID forbearance starts.]{.takeaway}
+
+## Quarterly Vintages {kick="Vintage detail"}
+
+:::: {.columns}
+::: {.column width="47%"}
+```{python}
+#| output: asis
+show(deck.quarter_grid(height=480, width=560))
+```
+:::
+::: {.column width="53%" .small}
+<br>
+
+- **Worst quarter:** `{python} fmt_q(worst_q)`, with `{python} pct(q[worst_q])` defaulted by MOB 36
+- **Best quarter:** `{python} fmt_q(best_q)`, at `{python} pct(q[best_q], 2)`
+- Risk rises quarter by quarter from 2006 Q1 to 2007 Q4: the later the quarter, the sooner its loans met the 2008 to 2009 downturn, with less time to build equity
+- Post-crisis quarters are uniformly light by MOB 36
+:::
+::::
+
+## Credit Score Still Ranks Risk {kick="Segments"}
+
+```{python}
+#| output: asis
+deck.raw(deck.legend_html())
+```
+
+```{python}
+#| output: asis
+show(deck.fico_bars(36, height=410))
+```
+
+[**Within every vintage, lower FICO defaults more**, but a `{python} W` borrower at 740+ (`{python} pct(D.segment_fixed.query("segment_type=='credit_score' and segment_value=='740+' and year==@W and mob==36")["cum_default_rate"].iloc[0])`) still defaulted more often than a 2010 borrower at 680 to 739 (`{python} pct(D.segment_fixed.query("segment_type=='credit_score' and segment_value=='680-739' and year==2010 and mob==36")["cum_default_rate"].iloc[0])`).]{.takeaway}
+
+## Who Was Lent To {kick="Mix and risk layering"}
+
+```{python}
+#| output: asis
+deck.raw(deck.legend_html())
+```
+
+:::: {.columns}
+::: {.column width="47%"}
+```{python}
+#| output: asis
+show(deck.fico_mix(height=400, width=550))
+```
+:::
+::: {.column width="53%"}
+```{python}
+#| output: asis
+show(deck.risk_grid(W, 36, height=400, width=600))
+```
+:::
+::::
+
+[**The mix shifted to strong credit:** 740+ went from `{python} pct(F["share_740"][W], 0)` of `{python} W` loans to `{python} pct(F["share_740"][R], 0)` in `{python} R`. Risks compound: in `{python} W`, FICO under 620 with LTV over 90% hit `{python} pct(F["corner_bad"][0])` against `{python} pct(F["corner_good"][0])` for 740+ at 60% LTV or less.]{.takeaway}
+
+## Separating *Who* From *When* {kick="Mix-adjusted curves"}
+
+```{python}
+#| output: asis
+show(deck.mix_adjusted("credit_score", height=430))
+```
+
+[**Re-weighting `{python} W` to the `{python} R` FICO mix takes MOB 36 default from `{python} pct(F["mob36"][W])` to `{python} pct(F["adj"]["credit_score"])`.** That closes `{python} pct(F["explained"]["credit_score"], 0)` of the gap to `{python} R`'s `{python} pct(F["mob36"][R])`; the rest is the vintage itself.]{.takeaway}
+
+## Which Mix Matters {kick="Mix-adjusted curves"}
+
+```{python}
+#| output: asis
+show(deck.explained_bars(height=370))
+```
+
+[**Credit score is the only mix shift that matters much.** LTV re-weighting moves `{python} W` *up* (`{python} R` wrote more high-LTV loans), and DTI, CLTV and loan purpose move it by half a point or less. Even FICO × LTV together leaves most of the gap unexplained.]{.takeaway}
+
+## Prepayment {kick="Competing risk"}
+
+```{python}
+#| output: asis
+show(deck.curves("cum_prepay_rate", "mob", height=420, info=(
+    "Share of each vintage's loans paid off in full early (sale or refinance) by each month on book.<br>"
+    "A loan that prepays can no longer default, so prepayment and default compete.")))
+```
+
+[**By MOB 60 every vintage had paid off about the same share (`{python} pct(min(F["prepay60"].values()), 0)` to `{python} pct(max(F["prepay60"].values()), 0)`).** Over the full life, 2010 prepaid most (`{python} pct(F["final_prepay"][2010], 0)`): its loans refinanced away through a decade of low rates, long before they could default.]{.takeaway}
+
+## Caveats {kick="Read with care"}
+
+```{python}
+#| output: asis
+small = F["small"]
+small_txt = (", ".join(f"{s['year']} FICO {s['segment_value']} ({s['n_loans']} loans)" for s in small)
+             if small else "none of the FICO, LTV or DTI bands")
+loss = (f"Only {F['loss_exits_recent']:,} of the ~{F['n_defaults_recent']:,} {R} loans counted as defaulted left "
+        f"the book through a loss event, so most of its defaults were delinquencies that did not end in a loss."
+        if F["loss_exits_recent"] is not None else "")
+deck.raw(f"""
+<div class="caveats">
+<div class="caveat"><h4>COVID inflates {R}</h4><p>{pct(F['covid_share'], 0)} of {R}'s defaults came during COVID forbearance
+(MOB {F['covid_mobs'][0]} to {F['covid_mobs'][1]}), when loans on payment plans were reported 90+ DPD. {loss}</p></div>
+<div class="caveat"><h4>Sample, not population</h4><p>{F['n_per_year']:,} loans per year from Freddie Mac's sample files: conforming,
+Freddie-purchased loans only. Rates describe this book, not the whole mortgage market.</p></div>
+<div class="caveat"><h4>Small cohorts</h4><p>Bands with fewer than 300 loans are flagged and faded on the charts: {small_txt}.
+Post-crisis vintages wrote very few sub-620 loans, so those rates are low-confidence.</p></div>
+<div class="caveat"><h4>Different horizons</h4><p>Curves stop once less than 99% of a vintage is still observable:
+{", ".join(f"{y} at MOB {F['max_mob'][y]}" for y in Y)}. Compare vintages at the same MOB; late in a curve few loans remain, so the hazard gets noisy.</p></div>
+<div class="caveat"><h4>Mix adjustment is one-way</h4><p>Re-weighting keeps the vintage's own default rate in each band and changes one
+dimension at a time. Dimensions overlap, so their effects do not add up.</p></div>
+<div class="caveat"><h4>Approximate calendar axis</h4><p>Calendar charts place every loan at mid-year origination. Peaks are good to about
+six months either way.</p></div>
+</div>
+""")
+```
+
+## {.closing background-color="#3D2E4F" background-gradient="radial-gradient(120% 135% at 88% 96%, #5C4577 0%, #3D2E4F 52%, #2C2039 100%)"}
+
+<div class="rule"></div>
+<div class="lead">When matters more than who.</div>
+<div class="sub">Credit score still ranks risk inside every vintage, but the year a book was written explains most of the difference between books.</div>
+
+- **Next:** turn the default hazard into a lifetime PD by vintage and segment
+- **Then:** stress the curves with house prices and unemployment to test the *when* explanation
+- **Explore:** the interactive dashboard cuts every curve by vintage, segment and borrower mix

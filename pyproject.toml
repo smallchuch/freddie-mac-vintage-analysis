@@ -30,9 +30,13 @@ notebooks = [
     "plotly>=7.2.0",
     "seaborn>=0.13.2",
 ]
+presentation = [
+    "nbclient>=0.10",
+    "pyyaml>=6",
+]
 
 [tool.uv]
-default-groups = ["dev", "notebooks", "dashboard"]
+default-groups = ["dev", "notebooks", "dashboard", "presentation"]
 
 [build-system]
 requires = ["hatchling"]
