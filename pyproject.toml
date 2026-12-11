@@ -13,6 +13,10 @@ dependencies = [
 ]
 
 [dependency-groups]
+dashboard = [
+    "plotly>=6",
+    "streamlit>=1.40",
+]
 dev = [
     "pytest>=8",
     "ruff>=0.6",
@@ -28,7 +32,7 @@ notebooks = [
 ]
 
 [tool.uv]
-default-groups = ["dev", "notebooks"]
+default-groups = ["dev", "notebooks", "dashboard"]
 
 [build-system]
 requires = ["hatchling"]

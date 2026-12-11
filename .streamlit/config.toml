@@ -1,0 +1,11 @@
+# Streamlit's own widget colours. The dashboard's real palette lives in dashboard/theme.py;
+# keep primaryColor and base in step with it when you swap in the portfolio colours.
+[theme]
+base = "dark"
+primaryColor = "#9b7fd1"
+backgroundColor = "#0b0e14"
+secondaryBackgroundColor = "#11151c"
+textColor = "#e8ecf3"
+
+[browser]
+gatherUsageStats = false
