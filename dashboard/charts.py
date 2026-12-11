@@ -167,7 +167,7 @@ def curves_figure(d, years, colors, metric="cum_default_rate", x_mode="mob", mix
     if x_mode == "date":
         info += "<br><br>Shaded: GFC recession and COVID forbearance periods."
     else:
-        info += "<br><br>Shaded in each vintage's colour: the loan ages it spent in the GFC recession<br>and in COVID forbearance (when 90+ DPD partly reflects payment holidays)."
+        info += "<br><br>Highlight a vintage to shade, in its colour, the loan ages it spent<br>in the GFC recession and in COVID forbearance (when 90+ DPD partly reflects payment holidays)."
     header(fig, f"{axis_title} by vintage", info)
     # extra headroom: event labels get their own row between the title and the plot
     fig.update_layout(margin=dict(t=74))

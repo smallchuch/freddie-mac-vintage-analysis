@@ -61,7 +61,7 @@ with tab_curves:
     x_mode = "date" if x_label == "Calendar date" else "mob"
 
     fig = charts.curves_figure(d, d.years, colors, metric, x_mode, mix,
-                                shade_years=[y for y in d.years if y in picked])
+                                shade_years=[focus] if focus in picked else [])   # event bands only for the highlighted vintage
     ids = [*d.years, *[f"{y}-adj" for y in d.years]]
     selected = [y for y in d.years if y in picked]
     if mix:
