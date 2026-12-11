@@ -99,6 +99,7 @@ def css():
   .stTabs [data-baseweb="tab-highlight"] {{ background: {t['accent']}; }}
   [data-testid="stPlotlyChart"] {{ background: {t['surface']}; border: 1px solid {t['border']};
       border-radius: 14px; padding: 8px; }}
+  iframe {{ border: 1px solid {t['border']} !important; border-radius: 14px; background: {t['surface']}; }}
   [data-baseweb="select"] > div, [data-baseweb="input"] > div {{ background: {t['surface_2']}; border-color: transparent; }}
   .stCaption, [data-testid="stCaptionContainer"] {{ color: {t['text_muted']} !important; }}
   .eyebrow {{ font-family: {t['font_mono']}; color: {t['eyebrow']}; font-size: 13px; letter-spacing: .18em;

@@ -1,4 +1,6 @@
 """Plotly figures for the dashboard. Every colour comes from theme.THEME."""
+import json
+
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -14,175 +16,128 @@ def calendar_label(year, mob):
     return f"~{MONTHS[m % 12]} {year + m // 12}"
 
 
-def _pct_axis(fig, max_rate, title):
-    fig.update_yaxes(title=title, tickformat=".0%", range=[0, max_rate * 1.12], rangemode="tozero")
+def animated_html(fig, height, frame_ms=30, transition_ms=0, redraw=False):
+    """Render a figure with frames as self-contained HTML that plays once on load, no controls.
 
-
-def animated_vintage_curves(curves, years, colors, metric="cum_default_rate", mode="sequential",
-                            focus=None, frames_per_vintage=36, duration_ms=45):
-    """The hero chart: cumulative curves drawing themselves month by month on book.
-
-    mode="sequential": vintages draw one after another; the big label shows the vintage year.
-    mode="race": all vintages grow together; the big label shows MOB and each line's head marks
-    its calendar date in the tooltip.
+    Streamlit re-creates the component whenever the figure changes, so every filter change
+    replays the animation from the first frame.
     """
-    label = "Cumulative default rate" if metric == "cum_default_rate" else "Cumulative prepayment rate"
+    t = THEME
+    opts = {"frame": {"duration": frame_ms, "redraw": redraw},
+            "transition": {"duration": transition_ms, "easing": "cubic-in-out"}, "mode": "immediate"}
+    html = fig.to_html(
+        include_plotlyjs=True, full_html=True, auto_play=True, default_height=f"{height}px",
+        config={"displayModeBar": False, "responsive": True}, animation_opts=opts,
+    )
+    head = (f'<link href="{t["font_url"]}" rel="stylesheet">'
+            f'<style>html,body{{margin:0;background:{t["surface"]};overflow:hidden}}</style>')
+    # A chart in a hidden tab is drawn at zero width: text and legend can't be measured and the
+    # animation plays unseen. When the frame first gets a real size (tab opened, or web fonts
+    # arrive), redraw the legend and replay the animation from the start.
+    relayout = (
+        "<script>(function(){var opts=" + json.dumps(opts) + ";var shown=window.innerWidth>0;"
+        "function g(){return document.querySelector('.plotly-graph-div');}"
+        "function redraw(replay){var d=g();if(!d)return;Plotly.Plots.resize(d);"
+        "if(replay){Plotly.animate(d,null,opts);}}"
+        "window.addEventListener('resize',function(){var now=window.innerWidth>0;redraw(now&&!shown);shown=now;});"
+        "document.fonts.ready.then(function(){redraw(false);});})();</script>"
+    )
+    return html.replace("<head>", "<head>" + head, 1).replace("</body>", relayout + "</body>", 1)
+
+
+def animated_vintage_curves(curves, years, colors, metric="cum_default_rate", focus=None, n_frames=60):
+    """Hero chart: every selected vintage's cumulative curve grows together, month by month on book."""
+    label = "Cumulative default" if metric == "cum_default_rate" else "Cumulative prepayment"
+    curves = curves[curves["year"].isin(years)]
     max_mob = int(curves["mob"].max())
     max_rate = float(curves[metric].max())
     by_year = {y: curves[curves["year"] == y].sort_values("mob") for y in years}
 
-    def line_trace(y, upto):
-        d = by_year[y][by_year[y]["mob"] <= upto]
-        dim = focus is not None and y != focus
-        return go.Scatter(
-            x=d["mob"], y=d[metric], mode="lines", name=f"{y} vintage",
-            line=dict(color=colors[y], width=3.2 if y == focus else 2.4, shape="spline", smoothing=0.6),
-            opacity=0.28 if dim else 1.0,
-            customdata=np.stack([d["n_loans"], [calendar_label(y, m) for m in d["mob"]]], axis=-1) if len(d) else None,
-            hovertemplate=(f"<b>{y} vintage</b> · MOB %{{x}} (%{{customdata[1]}})<br>"
-                           f"{label}: <b>%{{y:.2%}}</b><br>Loans in cohort: %{{customdata[0]:,}}<extra></extra>"),
+    def traces(upto):
+        lines, heads = [], []
+        for y in years:
+            d = by_year[y][by_year[y]["mob"] <= upto]
+            dim = focus is not None and y != focus
+            lines.append(go.Scatter(
+                x=d["mob"], y=d[metric], mode="lines", name=str(y), showlegend=False,
+                line=dict(color=colors[y], width=3.2 if y == focus else 2.2),
+                opacity=0.25 if dim else 1.0,
+                customdata=np.stack([d["n_loans"], [calendar_label(y, m) for m in d["mob"]]], axis=-1) if len(d) else None,
+                hovertemplate=f"<b>{y}</b> %{{y:.2%}}  <span style='color:{THEME['text_muted']}'>%{{customdata[1]}}</span><extra></extra>",
+            ))
+            h = d.tail(1)
+            heads.append(go.Scatter(
+                x=h["mob"], y=h[metric], mode="markers+text", showlegend=False, hoverinfo="skip",
+                opacity=0.25 if dim else 1.0,
+                marker=dict(size=9, color=colors[y], line=dict(width=2, color=THEME["surface"])),
+                text=[f"  <b>{y}</b> {v:.1%}" for v in h[metric]], textposition="middle right",
+                textfont=dict(color=THEME["text"], size=12, family=THEME["font"]), cliponaxis=False,
+            ))
+        label_trace = go.Scatter(
+            x=[max_mob * 0.01], y=[max_rate * 1.05], mode="text", showlegend=False, hoverinfo="skip",
+            text=[f"<b>Year {max(1, -(-upto // 12))}</b>  <span style='color:{THEME['text_muted']}'>MOB {upto}</span>"],
+            textposition="bottom right", textfont=dict(family=THEME["font_display"], size=16, color=THEME["text"]),
         )
+        return lines + heads + [label_trace]
 
-    def head_trace(y, upto):
-        d = by_year[y][by_year[y]["mob"] <= upto].tail(1)
-        return go.Scatter(
-            x=d["mob"], y=d[metric], mode="markers+text", showlegend=False, hoverinfo="skip",
-            marker=dict(size=11, color=colors[y], line=dict(width=2, color=THEME["surface"])),
-            text=[f" {y}  {v:.1%}" for v in d[metric]], textposition="middle right",
-            textfont=dict(color=THEME["text"], size=12, family=THEME["font"]),
-        )
-
-    def state(progress):
-        """progress: dict year -> MOB drawn up to (0 = hidden)."""
-        lines = [line_trace(y, progress[y]) for y in years]
-        heads = [head_trace(y, progress[y]) for y in years]
-        return lines + heads
-
-    def big_label(text, sub):
-        return [
-            dict(x=0.02, y=0.97, xref="paper", yref="paper", xanchor="left", yanchor="top", showarrow=False,
-                 text=text, font=dict(family=THEME["font_display"], size=64, color=THEME["text"])),
-            dict(x=0.02, y=0.76, xref="paper", yref="paper", xanchor="left", yanchor="top", showarrow=False,
-                 text=sub, font=dict(size=14, color=THEME["text_muted"])),
-        ]
-
-    covid_shapes = []
+    shapes, notes = [], []
     for y in years:
-        d = by_year[y]
-        cov = d[d["covid_period"]]["mob"]
+        cov = by_year[y].loc[by_year[y]["covid_period"], "mob"]
         if len(cov):
-            covid_shapes.append(dict(type="rect", xref="x", yref="paper", x0=cov.min(), x1=cov.max(), y0=0, y1=1,
-                                     fillcolor=THEME["covid"], line=dict(width=0), layer="below"))
-            covid_shapes.append(dict(type="line", xref="x", yref="paper", x0=cov.min(), x1=cov.min(), y0=0, y1=1,
-                                     line=dict(color=colors[y], width=1, dash="dot")))
+            shapes.append(dict(type="rect", xref="x", yref="paper", x0=cov.min(), x1=cov.max(), y0=0, y1=1,
+                               fillcolor=THEME["covid"], line=dict(width=0), layer="below"))
+            notes.append(dict(x=cov.min(), y=0.0, xref="x", yref="paper", text=f"COVID · {y}", showarrow=False,
+                              xanchor="left", yanchor="bottom", font=dict(size=10, color=THEME["text_muted"])))
 
-    covid_note = [
-        dict(x=s["x0"], y=1.0, xref="x", yref="paper", text="COVID forbearance", showarrow=False,
-             xanchor="left", yanchor="bottom", font=dict(size=11, color=THEME["text_muted"]))
-        for s in covid_shapes if s["type"] == "rect"
-    ]
-
-    frames, slider_steps = [], []
-    step = max(1, round(max_mob / frames_per_vintage))
-    full = {y: int(by_year[y]["mob"].max()) for y in years}
-    if mode == "sequential":
-        progress = {y: 0 for y in years}
-        for i, y in enumerate(years):
-            for m in list(range(step, full[y], step)) + [full[y]]:
-                progress[y] = m
-                name = f"{y}-{m}"
-                frames.append(go.Frame(name=name, data=state(progress),
-                                       layout=dict(annotations=big_label(str(y), f"vintage · month {m} on book · {calendar_label(y, m)}") + covid_note)))
-            slider_steps.append(dict(method="animate", label=str(y),
-                                     args=[[name], dict(mode="immediate", frame=dict(duration=0, redraw=True), transition=dict(duration=0))]))
-        final_label = big_label(f"{years[0]}–{str(years[-1])[2:]}", "all vintages drawn · press ▶ Play · hover any line for detail")
-    else:
-        for m in list(range(step, max_mob, step)) + [max_mob]:
-            progress = {y: min(m, full[y]) for y in years}
-            name = f"mob-{m}"
-            frames.append(go.Frame(name=name, data=state(progress),
-                                   layout=dict(annotations=big_label(f"MOB {m}", f"{m / 12:.1f} years on book · every vintage at the same age") + covid_note)))
-            if m % 12 == 0 or m == max_mob:
-                slider_steps.append(dict(method="animate", label=str(m),
-                                         args=[[name], dict(mode="immediate", frame=dict(duration=0, redraw=True), transition=dict(duration=0))]))
-        final_label = big_label(f"MOB {max_mob}", "every vintage at the same age")
-
-    fig = go.Figure(data=state(full), frames=frames)
-    fig.update_layout(
-        height=560,
-        shapes=covid_shapes,
-        annotations=final_label + covid_note,
-        hovermode="x unified" if mode == "race" else "closest",
-        legend=dict(orientation="h", y=-0.2, x=0),
-        margin=dict(l=70, r=140, t=40, b=110),
-        updatemenus=[dict(
-            type="buttons", showactive=False, direction="left", x=0.0, y=-0.32, xanchor="left", yanchor="top",
-            bgcolor=THEME["accent"], bordercolor=THEME["accent"], font=dict(color="#ffffff", family=THEME["font"]),
-            buttons=[
-                dict(label="▶ Play", method="animate",
-                     args=[None, dict(frame=dict(duration=duration_ms, redraw=True), transition=dict(duration=0),
-                                      fromcurrent=False, mode="immediate")]),
-                dict(label="❚❚ Pause", method="animate",
-                     args=[[None], dict(frame=dict(duration=0, redraw=False), mode="immediate", transition=dict(duration=0))]),
-            ],
-        )],
-        sliders=[dict(
-            active=len(slider_steps) - 1, steps=slider_steps, x=0.22, len=0.78, y=-0.26, yanchor="top",
-            currentvalue=dict(prefix="Vintage " if mode == "sequential" else "MOB ", font=dict(color=THEME["text_muted"])),
-            bgcolor=THEME["accent_soft"], bordercolor=THEME["accent_soft"], activebgcolor=THEME["accent"],
-            tickcolor=THEME["border"], font=dict(color=THEME["text_muted"]),
-        )],
-    )
-    fig.update_xaxes(title="Months on book (MOB)", range=[0, max_mob * 1.13], dtick=12)
-    _pct_axis(fig, max_rate, label)
+    step = max(1, round(max_mob / n_frames))
+    mobs = list(range(step, max_mob, step)) + [max_mob]
+    frames = [go.Frame(name=str(m), data=traces(m)) for m in mobs]
+    fig = go.Figure(data=traces(0), frames=frames)
+    fig.update_layout(height=470, shapes=shapes, annotations=notes,
+                      hovermode="x unified", margin=dict(l=60, r=110, t=20, b=45))
+    fig.update_xaxes(title=None, range=[0, max_mob * 1.04], dtick=12, ticksuffix="", showspikes=True,
+                     spikecolor=THEME["border_strong"], spikethickness=1, spikedash="dot")
+    fig.update_yaxes(title=dict(text=label, font=dict(size=11)), tickformat=".0%", range=[0, max_rate * 1.1])
+    fig.add_annotation(x=1, y=0, xref="paper", yref="paper", xanchor="right", yanchor="top", yshift=-22,
+                       showarrow=False, text="months on book", font=dict(size=11, color=THEME["text_muted"]))
     return fig
 
 
-def segment_bars(seg, segment_type, years, colors, order=None):
-    """Cumulative default by band, one bar per vintage, animated across MOB 12 -> 60."""
-    d = seg[seg["segment_type"] == segment_type].copy()
-    bands = order or sorted(d["segment_value"].unique())
-    bands = [b for b in bands if b in set(d["segment_value"])]
-    mobs = sorted(d["mob"].unique())
-    max_rate = float(d["cum_default_rate"].max())
+def segment_bars(seg, segment_type, years, colors, mob, order=None, n_frames=24):
+    """Cumulative default by band, one bar per vintage, growing from zero to ``mob``.
 
-    def traces(mob):
+    Frames interpolate linearly between zero and the real value at ``mob`` (pure motion, no
+    in-between MOB values are implied: only the final frame is data).
+    """
+    d = seg[(seg["segment_type"] == segment_type) & (seg["mob"] == mob) & seg["year"].isin(years)]
+    bands = [b for b in (order or sorted(d["segment_value"].unique())) if b in set(d["segment_value"])]
+    max_rate = float(d["cum_default_rate"].max())
+    rows = {y: d[d["year"] == y].set_index("segment_value").reindex(bands) for y in years}
+
+    def traces(k):
         out = []
         for y in years:
-            g = d[(d["year"] == y) & (d["mob"] == mob)].set_index("segment_value").reindex(bands)
+            g = rows[y]
             small = g["small_cohort"].fillna(False).astype(bool)
             out.append(go.Bar(
-                x=bands, y=g["cum_default_rate"], name=f"{y}", marker=dict(
-                    color=colors[y], line=dict(color=THEME["surface"], width=2), cornerradius=4,
-                    pattern=dict(shape=["/" if s else "" for s in small], fgcolor=THEME["surface"], solidity=0.35, fillmode="overlay")),
-                opacity=1.0,
-                customdata=np.stack([g["n_loans"].fillna(0), g["share_of_year"].fillna(0),
-                                     np.where(small, "⚠ small cohort (<300 loans)", "")], axis=-1),
-                hovertemplate=(f"<b>{y} vintage</b> · %{{x}}<br>Cumulative default at MOB {mob}: <b>%{{y:.2%}}</b>"
-                               "<br>Loans: %{customdata[0]:,.0f} (%{customdata[1]:.1%} of the year)<br>%{customdata[2]}<extra></extra>"),
+                x=bands, y=g["cum_default_rate"] * k, name=str(y),
+                marker=dict(color=colors[y], line=dict(color=THEME["surface"], width=2), cornerradius=4,
+                            pattern=dict(shape=["/" if s else "" for s in small], fgcolor=THEME["surface"],
+                                         solidity=0.35, fillmode="overlay")),
+                customdata=np.stack([g["cum_default_rate"], g["n_loans"].fillna(0), g["share_of_year"].fillna(0),
+                                     np.where(small, " · <300 loans", "")], axis=-1),
+                hovertemplate=(f"<b>{y}</b> · %{{x}}<br><b>%{{customdata[0]:.2%}}</b> at MOB {mob}"
+                               "<br>%{customdata[1]:,.0f} loans (%{customdata[2]:.0%})%{customdata[3]}<extra></extra>"),
             ))
         return out
 
-    frames = [go.Frame(name=str(m), data=traces(m), layout=dict(title_text=f"Cumulative default at MOB {m}")) for m in mobs]
-    start = 36 if 36 in mobs else mobs[-1]
-    fig = go.Figure(data=traces(start), frames=frames)
-    fig.update_layout(
-        barmode="group", bargap=0.25, bargroupgap=0.08, height=470, title=f"Cumulative default at MOB {start}",
-        legend=dict(orientation="h", y=1.08, x=1, xanchor="right", title_text="Vintage "),
-        margin=dict(l=70, r=30, t=70, b=110),
-        updatemenus=[dict(type="buttons", showactive=False, direction="left", x=0, y=-0.2, xanchor="left", yanchor="top",
-                          bgcolor=THEME["accent"], bordercolor=THEME["accent"], font=dict(color="#ffffff", family=THEME["font"]),
-                          buttons=[dict(label="▶ Age the book", method="animate",
-                                        args=[None, dict(frame=dict(duration=900, redraw=True), transition=dict(duration=600, easing="cubic-in-out"), fromcurrent=False)])])],
-        sliders=[dict(active=mobs.index(start), x=0.25, len=0.75, y=-0.14, yanchor="top",
-                      currentvalue=dict(prefix="MOB ", font=dict(color=THEME["text_muted"])),
-                      bgcolor=THEME["accent_soft"], activebgcolor=THEME["accent"], bordercolor=THEME["accent_soft"],
-                      font=dict(color=THEME["text_muted"]),
-                      steps=[dict(method="animate", label=str(m),
-                                  args=[[str(m)], dict(mode="immediate", frame=dict(duration=500, redraw=True), transition=dict(duration=400))])
-                             for m in mobs])],
-    )
-    _pct_axis(fig, max_rate, "Cumulative default rate")
+    ease = [1 - (1 - i / n_frames) ** 3 for i in range(1, n_frames + 1)]  # ease-out
+    frames = [go.Frame(name=str(i), data=traces(k)) for i, k in enumerate(ease)]
+    fig = go.Figure(data=traces(0), frames=frames)
+    fig.update_layout(barmode="group", bargap=0.22, bargroupgap=0.06, height=400, showlegend=False,
+                      margin=dict(l=55, r=20, t=20, b=40))
+    fig.update_yaxes(title=None, tickformat=".0%", range=[0, max_rate * 1.1])
+    fig.update_xaxes(showgrid=False)
     return fig
 
 
@@ -204,8 +159,8 @@ def score_ltv_heatmap(seg, year, mob):
         colorbar=dict(tickformat=".0%", outlinewidth=0, tickfont=dict(color=THEME["text_muted"])),
         hovertemplate="Score %{y} · LTV %{x}<br>Cumulative default: <b>%{z:.2%}</b><br>Loans: %{customdata:,.0f}<extra></extra>",
     ))
-    fig.update_layout(height=420, title=f"Risk layering · {year} vintage · MOB {mob}",
-                      xaxis_title="Original LTV", yaxis_title="Credit score", margin=dict(l=80, r=20, t=60, b=60))
+    fig.update_layout(height=360, title=f"Score × LTV · {year} · MOB {mob}",
+                      xaxis_title="LTV", yaxis_title="Score", margin=dict(l=70, r=10, t=50, b=50))
     fig.update_xaxes(showgrid=False)
     fig.update_yaxes(showgrid=False)
     return fig
@@ -222,9 +177,9 @@ def mix_bars(seg, segment_type, years, colors, order):
                     marker=dict(color=colors[y], line=dict(color=THEME["surface"], width=2), cornerradius=4),
                     customdata=g["n_loans"],
                     hovertemplate=f"<b>{y}</b> · %{{y}}<br>%{{x:.1%}} of the vintage<br>%{{customdata:,.0f}} loans<extra></extra>")
-    fig.update_layout(barmode="group", height=420, title="Borrower mix · share of each vintage",
-                      legend=dict(orientation="h", y=1.1, x=1, xanchor="right"), margin=dict(l=110, r=20, t=70, b=50))
-    fig.update_xaxes(tickformat=".0%", title="Share of vintage's loans")
+    fig.update_layout(barmode="group", height=360, title="Mix · share of vintage", showlegend=False,
+                      margin=dict(l=100, r=10, t=50, b=40))
+    fig.update_xaxes(tickformat=".0%", title=None)
     fig.update_yaxes(autorange="reversed", showgrid=False)
     return fig
 
@@ -240,9 +195,7 @@ def quarter_heatmap(vfix, metric="cum_default_rate"):
         colorbar=dict(tickformat=".0%", outlinewidth=0, tickfont=dict(color=THEME["text_muted"])),
         hovertemplate="<b>%{y}</b> · %{x}<br>%{z:.2%}<extra></extra>",
     ))
-    title = "Cumulative default" if metric == "cum_default_rate" else "Cumulative prepayment"
-    fig.update_layout(height=max(380, 28 * len(z) + 120), title=f"{title} by origination quarter",
-                      margin=dict(l=80, r=20, t=60, b=40))
+    fig.update_layout(height=max(360, 26 * len(z) + 80), margin=dict(l=70, r=10, t=40, b=20))
     fig.update_xaxes(showgrid=False, side="top")
     fig.update_yaxes(showgrid=False)
     return fig
@@ -259,8 +212,8 @@ def default_vs_prepay(vfix, colors, mob):
                         marker=dict(size=16, color=colors[y], line=dict(color=THEME["surface"], width=2)),
                         customdata=g["vintage"],
                         hovertemplate=f"<b>%{{customdata}}</b> at MOB {mob}<br>Default: %{{y:.2%}}<br>Prepaid: %{{x:.1%}}<extra></extra>")
-    fig.update_layout(height=420, title=f"Default vs prepayment at MOB {mob}",
-                      legend=dict(orientation="h", y=1.1, x=1, xanchor="right"), margin=dict(l=70, r=20, t=70, b=60))
-    fig.update_xaxes(tickformat=".0%", title="Cumulative prepayment")
-    fig.update_yaxes(tickformat=".0%", title="Cumulative default")
+    fig.update_layout(height=max(360, 26 * len(vfix["vintage"].unique()) + 80), showlegend=False,
+                      margin=dict(l=60, r=10, t=40, b=50))
+    fig.update_xaxes(tickformat=".0%", title="prepaid")
+    fig.update_yaxes(tickformat=".0%", title="defaulted")
     return fig
