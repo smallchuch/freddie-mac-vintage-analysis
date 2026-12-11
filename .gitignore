@@ -32,3 +32,6 @@ build/
 .idea/
 .DS_Store
 Thumbs.db
+
+# --- Dashboard: local copy of plotly.js, recreated on start
+dashboard/static/

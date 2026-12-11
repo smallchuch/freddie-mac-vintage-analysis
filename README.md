@@ -15,7 +15,7 @@ notebooks/       one notebook per stage, worked on 2007 first
 pipeline/        run_all_years.py: runs the finished stages over every year
 docs/            plain-English walkthroughs of each stage's logic
 tests/           pytest on small synthetic fixtures (no real loan data)
-dashboard/       stage 05
+dashboard/       stage 05: Streamlit app (app.py; colours and fonts in theme.py)
 outputs/         figures and tables
 ```
 
@@ -94,3 +94,14 @@ git config diff.ipynb.textconv "uvx nbstripout -t"
 ```
 
 CI fails if a committed notebook still has outputs.
+
+## Dashboard
+
+```bash
+uv run streamlit run dashboard/app.py
+```
+
+It reads only aggregate tables. With `data/processed/vintage_curves.parquet` and
+`segment_curves.parquet` present (run stages 02 and 03), it shows the real month-by-month curves;
+otherwise it falls back to the committed fixed-MOB tables in `outputs/tables` and labels the curves
+between MOB 12/24/36/60 as sample. All colours and fonts live in `dashboard/theme.py`.

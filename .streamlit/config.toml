@@ -1,0 +1,16 @@
+# Streamlit's own widget colours. The dashboard's real palette lives in dashboard/theme.py;
+# keep these in step with it.
+[theme]
+base = "light"
+primaryColor = "#7a5c9e"
+backgroundColor = "#f7f5f0"
+secondaryBackgroundColor = "#f0eee9"
+textColor = "#2f2f2f"
+font = "sans serif"
+
+[browser]
+gatherUsageStats = false
+
+[server]
+# Serves dashboard/static (a local copy of plotly.js for the animated charts)
+enableStaticServing = true
