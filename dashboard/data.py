@@ -5,6 +5,8 @@ Two sources, best first:
 1. REAL month-by-month curves from the pipeline (``data/processed/vintage_curves.parquet`` from
    stage 02 and ``segment_curves.parquet`` from stage 03). These are aggregate tables, but they
    live in the gitignored data folder, so they exist only on a machine that has run the pipeline.
+   If they are missing, the committed copy in ``dashboard/data/`` (written by
+   ``scripts/export_dashboard_data.py``) is used instead: that is what the hosted dashboard reads.
 2. SAMPLE curves, used when (1) is missing (e.g. a fresh clone or the cloud): the committed
    fixed-MOB tables in ``outputs/tables`` give the real cumulative rates at MOB 12/24/36/60, and
    the months in between are filled by a smooth monotone curve through those points. The shape
@@ -14,6 +16,7 @@ Years shown are ``config.YEARS`` that appear in the data, so adding a vintage to
 re-running the pipeline is all the dashboard needs.
 """
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -108,10 +111,15 @@ def _fixed_long(wide, id_cols):
 # ---------------------------------------------------------------- loaders
 
 
+COMMITTED_DIR = Path(__file__).parent / "data"   # copy for hosting, see scripts/export_dashboard_data.py
+
+
 def _load_real():
-    vc_path = config.PROCESSED_DIR / "vintage_curves.parquet"
-    sc_path = config.PROCESSED_DIR / "segment_curves.parquet"
-    if not (vc_path.is_file() and sc_path.is_file()):
+    for folder in (config.PROCESSED_DIR, COMMITTED_DIR):
+        vc_path, sc_path = folder / "vintage_curves.parquet", folder / "segment_curves.parquet"
+        if vc_path.is_file() and sc_path.is_file():
+            break
+    else:
         return None
     vc = pd.read_parquet(vc_path)
     sc = pd.read_parquet(sc_path)

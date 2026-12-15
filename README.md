@@ -106,6 +106,21 @@ It reads only aggregate tables. With `data/processed/vintage_curves.parquet` and
 otherwise it falls back to the committed fixed-MOB tables in `outputs/tables` and labels the curves
 between MOB 12/24/36/60 as sample. All colours and fonts live in `dashboard/theme.py`.
 
+### Hosting (Streamlit Community Cloud)
+
+The hosted app can't see `data/processed/`, so a trimmed copy of the two curve tables is committed
+in `dashboard/data/` (aggregates only, about 0.8 MB). The dashboard uses it whenever
+`data/processed/` has no curves. After re-running stages 02 and 03, refresh it with:
+
+```bash
+uv run python scripts/export_dashboard_data.py   # then commit dashboard/data/*.parquet
+```
+
+To deploy: on [share.streamlit.io](https://share.streamlit.io) choose *Create app → Deploy a public
+app from GitHub*, pick this repo, branch `main`, main file `dashboard/app.py`, and under *Advanced
+settings* Python 3.11. Community Cloud installs from `uv.lock` and reads `.streamlit/config.toml`
+(theme and static serving for the local plotly.js). No secrets are needed.
+
 ## Findings presentation
 
 `presentation/findings.qmd` is a Quarto (revealjs) deck of the project's findings, styled like the

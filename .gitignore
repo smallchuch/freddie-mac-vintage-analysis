@@ -5,6 +5,8 @@ data/**
 !data/**/
 !data/**/.gitkeep
 *.parquet
+# ...except the dashboard's aggregate curve tables, committed so the hosted app can read them
+!dashboard/data/*.parquet
 *.zip
 sample_*.txt
 historical_data*.txt

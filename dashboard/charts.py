@@ -156,7 +156,7 @@ def curves_figure(d, years, colors, metric="cum_default_rate", x_mode="mob", mix
                                   yanchor="bottom", yshift=1, text=f" {text}",
                                   font=dict(size=10, color=THEME["text_muted"])))
     fig.update_layout(height=460, shapes=shapes, annotations=notes, hovermode="x unified",
-                      margin=dict(l=60, r=25, t=20, b=50))
+                      margin=dict(l=60, r=56, t=20, b=50))   # right: room for the year at each line's tip
     if x_mode == "date":
         first = _to_date(min(years), [0])[0]
         last = max(_to_date(y, [int(curves.loc[curves["year"] == y, "mob"].max())])[0] for y in years)
