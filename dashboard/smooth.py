@@ -340,6 +340,90 @@ function updateMorph(s, d, prev) {
   return morph(s, d, from, fromLayout, d.morph_ms);
 }
 
+
+// ---- legend for line charts: the year at the tip of each line, plus a small line-style key.
+// One frame loop reads where each line currently ends, so the labels ride along with growth,
+// the time slider, glides, fades and resizes without each animation having to move them.
+function legendLoop(s) {
+  if (s.legendRun) return;
+  s.legendRun = true;
+  const f = () => { try { placeLegend(s); } catch (e) { /* chart mid-redraw */ } requestAnimationFrame(f); };
+  requestAnimationFrame(f);
+}
+
+function syncEndLabels(s, d) {
+  const want = d.kind === "lines" ? (d.end_labels || []) : [];
+  s.endEls = s.endEls || [];
+  want.forEach((text, i) => {
+    let el = s.endEls[i];
+    if (text == null) { if (el) { el.remove(); s.endEls[i] = null; } return; }
+    if (!el) {
+      el = s.endEls[i] = document.createElement("div");
+      el.className = "sp-end";
+      el.style.opacity = 0;
+      // hovering a label highlights its vintage, the same way as the Highlight control
+      el.addEventListener("mouseenter", () => {
+        if (s.d && s.d.ids) styleLines(s, Object.assign({}, s.d, {focus: s.d.ids[i]}), s.d.style_ms);
+      });
+      el.addEventListener("mouseleave", () => { if (s.d) styleLines(s, s.d, s.d.style_ms); });
+      s.wrap.appendChild(el);
+    }
+    el.textContent = text;
+  });
+  s.endEls.slice(want.length).forEach(el => el && el.remove());
+  s.endEls.length = want.length;
+}
+
+function syncKey(s, d) {
+  const items = d.kind === "lines" ? d.style_key : null;
+  const sig = JSON.stringify(items || null);
+  if (sig === s.keySig) return;
+  s.keySig = sig;
+  const swatch = dash => `<svg width="22" height="10"><line x1="1" y1="5" x2="21" y2="5" stroke="#787878"`
+    + ` stroke-width="2.2"${dash ? ' stroke-dasharray="5 3"' : ""}/></svg>`;
+  const fill = () => {
+    s.keyEl.innerHTML = (items || []).map(([text, dash]) =>
+      `<span>${swatch(dash)}${text.replace(/</g, "&lt;")}</span>`).join("");
+    s.keyEl.style.opacity = items ? 1 : 0;
+  };
+  // cross-fade: out, swap the text, back in (never a hard switch)
+  if (s.keyEl.innerHTML && s.keyEl.style.opacity !== "0") { s.keyEl.style.opacity = 0; sleep(FADE_MS).then(fill); }
+  else fill();
+}
+
+function placeLegend(s) {
+  const d = s.d, gd = s.gd, fl = gd && gd._fullLayout;
+  if (!d || d.kind !== "lines" || !fl || !fl.xaxis || !fl.yaxis || !gd.data) return;
+  const xa = fl.xaxis, ya = fl.yaxis, sz = fl._size;
+  s.keyEl.style.right = (fl.width - sz.l - sz.w + 34) + "px";
+  const shown = [];
+  (s.endEls || []).forEach((el, i) => {
+    if (!el) return;
+    const t = gd.data[i];
+    let k = t && t.y ? t.y.length - 1 : -1;
+    while (k >= 0 && (t.y[k] == null || Number.isNaN(t.y[k]))) k--;
+    const op = t ? (t.opacity === undefined ? 1 : t.opacity) : 0;
+    if (k < 0 || op <= 0.01) { el.style.opacity = 0; el.style.pointerEvents = "none"; return; }
+    const x = sz.l + xa.l2p(xa.d2l(t.x[k])), y = sz.t + ya.l2p(ya.d2l(t.y[k]));
+    shown.push({el, x, y, op, bold: (t.line && t.line.width) > 3, color: t.line && t.line.color});
+  });
+  // nudge labels that would overlap (lines ending close together) apart vertically
+  shown.sort((a, b) => a.y - b.y);
+  shown.forEach((a, j) => {
+    for (let m = 0; m < j; m++) {
+      const b = shown[m];
+      if (Math.abs(a.x - b.x) < 44 && a.y - b.y < 15) a.y = b.y + 15;
+    }
+  });
+  shown.forEach(a => {
+    a.el.style.transform = `translate(${a.x + 6}px, ${a.y - 9}px)`;
+    a.el.style.opacity = a.op;
+    a.el.style.color = a.color;
+    a.el.style.fontWeight = a.bold ? 700 : 600;
+    a.el.style.pointerEvents = a.op > 0.5 ? "auto" : "none";
+  });
+}
+
 // ---------------------------------------------------------------- entry
 
 function draw(s, d) {
@@ -373,6 +457,10 @@ export default function (component) {
       applyCut(s, s.d);
     });
     wrap.appendChild(s.slider);
+    s.keyEl = document.createElement("div");
+    s.keyEl.className = "sp-key";
+    s.keyEl.style.opacity = 0;
+    wrap.appendChild(s.keyEl);
     root.appendChild(wrap);
     s.observer = new ResizeObserver(entries => {
       const w = entries[0].contentRect.width;
@@ -389,6 +477,9 @@ export default function (component) {
   loadPlotly().then(() => {
     const prev = s.d;
     s.d = d;
+    syncEndLabels(s, d);
+    syncKey(s, d);
+    if (d.kind === "lines") legendLoop(s);
     if (!root.getBoundingClientRect().width) { s.drawn = false; return; }   // hidden: wait
     if (!s.drawn || !prev) return draw(s, d);
     if (d.kind === "lines") {
@@ -408,8 +499,8 @@ CSS = """
 .sp-wrap.sp-fade-t .g-gtitle, .sp-wrap.sp-fade-t .g-xtitle, .sp-wrap.sp-fade-t .g-ytitle,
 .sp-wrap.sp-fade-t .annotation, .sp-wrap.sp-fade-c .xaxislayer-above,
 .sp-wrap.sp-fade-c .yaxislayer-above { opacity: 0; }
-.sp-slider { -webkit-appearance: none; appearance: none; display: block; width: calc(100% - 100px);
-             margin: 10px 25px 18px 75px; height: 4px; border-radius: 2px; background: #dcd9d2;
+.sp-slider { -webkit-appearance: none; appearance: none; display: block; width: calc(100% - 131px);
+             margin: 10px 56px 18px 75px; height: 4px; border-radius: 2px; background: #dcd9d2;
              outline: none; cursor: ew-resize; }
 .sp-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
              background: #7a5c9e; border: 3px solid #fdfcfb; box-shadow: 0 0 0 1px #7a5c9e; }
@@ -419,6 +510,11 @@ CSS = """
 .sp-label { position: absolute; left: 72px; top: 84px; pointer-events: none;
             font-family: Inter, sans-serif; font-size: 15px; font-weight: 700; color: #2f2f2f; }
 .sp-label span { color: #787878; font-weight: 500; margin-left: 6px; }
+.sp-end { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 12px; line-height: 18px;
+          font-family: "DM Sans", sans-serif; cursor: default; will-change: transform; }
+.sp-key { position: absolute; top: 22px; display: flex; gap: 18px; pointer-events: none;
+          font-family: "DM Sans", sans-serif; font-size: 13px; color: #787878; transition: opacity 220ms ease; }
+.sp-key span { display: inline-flex; align-items: center; gap: 6px; }
 """
 
 _component = st.components.v2.component("smooth_plot", js=JS, css=CSS, isolate_styles=False)
@@ -439,7 +535,8 @@ def _plain(v):
 
 
 def smooth_plot(fig, ids=None, selected=None, focus=None, kind="morph", replay="", label=None, key=None,
-                base_of=None, grow_ms=1400, add_ms=900, style_ms=380, morph_ms=650):
+                base_of=None, end_labels=None, style_key=None,
+                grow_ms=1400, add_ms=900, style_ms=380, morph_ms=650):
     """Mount the chart.
 
     ``fig`` holds ALL series (one trace per id, full data); ``selected`` and ``focus`` say which are
@@ -447,6 +544,10 @@ def smooth_plot(fig, ids=None, selected=None, focus=None, kind="morph", replay="
     grow or glide. kind="morph" (bars, heatmaps, scatter): values glide to their new state; a change
     of categories regrows. ``base_of`` maps a derived line (e.g. a mix-adjusted curve) to its
     vintage so highlighting the vintage highlights both.
+
+    Line charts only: ``end_labels`` gives one text per trace (None for no label), drawn in the
+    line's colour at its current tip; ``style_key`` is a list of (text, dashed) pairs shown as a
+    small line-style key in the title row, or None for no key.
     """
     _ensure_plotly_js()
     figure = json.loads(fig.to_json())
@@ -465,6 +566,8 @@ def smooth_plot(fig, ids=None, selected=None, focus=None, kind="morph", replay="
         "kind": kind,
         "replay": str(replay),
         "label": label,
+        "end_labels": None if end_labels is None else [None if t is None else str(t) for t in end_labels],
+        "style_key": None if not style_key else [[str(t), bool(dash)] for t, dash in style_key],
         "data_sig": hashlib.md5(json.dumps([t.get("y") for t in figure["data"]]).encode()).hexdigest(),
         "config": {"displayModeBar": False, "responsive": True},
         "grow_ms": grow_ms, "add_ms": add_ms, "style_ms": style_ms, "morph_ms": morph_ms,

@@ -40,6 +40,7 @@ st.markdown(f'<p class="eyebrow">Freddie Mac single-family · vintage analysis {
 MEASURE = {"Default": "cum_default_rate", "Prepayment": "cum_prepay_rate", "Default hazard": "default_hazard_rate"}
 MIX_SEGMENTS = ["credit_score", "score_x_ltv", "ltv", "dti"]
 MIX_LABELS = {**ddata.SEGMENT_LABELS, "score_x_ltv": "FICO × LTV"}
+KEY_NAMES = {"credit_score": "FICO", "score_x_ltv": "FICO × LTV", "ltv": "LTV", "dti": "DTI"}  # line-style key
 tab_curves, tab_seg, tab_cmp = st.tabs(["Vintage curves", "Segment analysis", "Quarterly vintages"])
 
 with tab_curves:
@@ -69,7 +70,10 @@ with tab_curves:
         selected += [f"{y}-adj" for y in d.years if y in picked and y != mix_year]
     smooth_plot(fig, ids=ids, selected=selected, focus=None if focus == "None" else focus, kind="lines",
                 base_of=[*d.years, *d.years], replay=f"{metric}-{x_mode}",
-                label="Year {year}<span>MOB {mob}</span>", key="sp-curves")
+                label="Year {year}<span>MOB {mob}</span>", key="sp-curves",
+                end_labels=[*d.years, *[None] * len(d.years)],        # year at the tip of each solid line
+                style_key=[("Actual", False), (f"At {mix_year} {KEY_NAMES.get(mix_seg, mix_seg)} mix", True)]
+                if mix else None)
 
 with tab_seg:
     seg_types = [s for s in ddata.SEGMENT_LABELS if s in set(d.segment_fixed["segment_type"])]
