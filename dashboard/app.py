@@ -5,6 +5,7 @@ Run from the project root:  uv run streamlit run dashboard/app.py
 Reads only aggregate tables (see data.py). Colours and fonts live in theme.py.
 Findings and narrative live in the Quarto presentation, not here.
 """
+import bootstrap  # noqa: F401  (puts src/ on the path on hosts that do not install the project)
 import streamlit as st
 
 import charts
