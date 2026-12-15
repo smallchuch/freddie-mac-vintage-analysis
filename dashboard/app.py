@@ -19,11 +19,11 @@ register_plotly_template()
 
 
 @st.cache_data
-def get_data():
+def get_data(sig):  # sig is part of the cache key (no leading underscore)
     return ddata.load()
 
 
-d = get_data()
+d = get_data(ddata.source_signature())   # new data files -> new cache entry
 colors = year_colors(d.years)
 # The year pickers double as the colour key: each option gets its year's colour dot.
 dots = "".join(

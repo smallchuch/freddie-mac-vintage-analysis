@@ -184,6 +184,16 @@ def _load_sample():
     return year_curves, vfix, seg, seg_curves
 
 
+def source_signature():
+    """Size and modification time of every file load() may read. The app passes this to its cached
+    loader, so new data (a pipeline re-run, or a refreshed committed copy pulled by the host) is
+    picked up without a restart instead of the old cached tables being served."""
+    files = [config.PROCESSED_DIR / f"{n}_curves.parquet" for n in ("vintage", "segment")]
+    files += [COMMITTED_DIR / f"{n}_curves.parquet" for n in ("vintage", "segment")]
+    files += sorted(config.TABLES_DIR.glob("*.csv"))
+    return tuple((str(f), f.stat().st_size, f.stat().st_mtime_ns) for f in files if f.is_file())
+
+
 def load():
     real = _load_real()
     if real is not None:
