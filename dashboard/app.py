@@ -38,6 +38,14 @@ st.markdown(f'<p class="eyebrow">Freddie Mac single-family · vintage analysis {
             unsafe_allow_html=True)
 
 MEASURE = {"Default": "cum_default_rate", "Prepayment": "cum_prepay_rate", "Default hazard": "default_hazard_rate"}
+MEASURE_HELP = (
+    "**Default**: cumulative default rate. The share of a vintage's loans that have reached default "
+    "(90+ days past due or a loss event) by each month on book.\n\n"
+    "**Prepayment**: cumulative prepayment rate. The share paid off in full early (sale or refinance) "
+    "by each month on book.\n\n"
+    "**Default hazard**: defaults in the month divided by loans still active at the start of it, "
+    "smoothed over 6 months. Shows *when* risk peaks, not how much has built up."
+)
 MIX_SEGMENTS = ["credit_score", "score_x_ltv", "ltv", "dti"]
 MIX_LABELS = {**ddata.SEGMENT_LABELS, "score_x_ltv": "FICO × LTV"}
 KEY_NAMES = {"credit_score": "FICO", "score_x_ltv": "FICO × LTV", "ltv": "LTV", "dti": "DTI"}  # line-style key
@@ -45,7 +53,7 @@ tab_curves, tab_seg, tab_cmp = st.tabs(["Vintage curves", "Segment analysis", "Q
 
 with tab_curves:
     c1, c2, c3 = st.columns([1.6, 2.2, 1])
-    measure = c1.segmented_control("Measure", list(MEASURE), default="Default", key="metric") or "Default"
+    measure = c1.segmented_control("Measure", list(MEASURE), default="Default", key="metric", help=MEASURE_HELP) or "Default"
     picked = c2.pills("Vintage", d.years, default=d.years, selection_mode="multi", key="vint") or []
     focus = c3.selectbox("Highlight vintage", ["None", *d.years], key="focus")
     c4, c5, c6 = st.columns([1.6, 2.2, 1])
