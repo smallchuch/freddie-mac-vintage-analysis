@@ -5,7 +5,8 @@ when it was written and who it was written to? This project builds vintage curve
 Freddie Mac Single-Family Loan-Level **Sample** Dataset (2006, 2007, 2010, 2016 origination years:
 pre-crisis, peak-crisis, post-crisis and normal times) and feeds a portfolio dashboard.
 
-See [plan.md](plan.md) for the full plan, definitions and stage-by-stage checklist.
+See [plan.md](plan.md) for the full plan, definitions and stage-by-stage checklist, and
+[docs/LEARNING_GUIDE.md](docs/LEARNING_GUIDE.md) for concepts, questions and challenges to learn the project with.
 
 ## Layout
 
@@ -13,7 +14,7 @@ See [plan.md](plan.md) for the full plan, definitions and stage-by-stage checkli
 src/freddie/     pipeline code (config, load, panel, vintage, segments, export, plots)
 notebooks/       one notebook per stage, worked on 2007 first
 pipeline/        run_all_years.py: runs the finished stages over every year
-docs/            plain-English walkthroughs of each stage's logic
+docs/            plain-English walkthroughs of each stage's logic, and the learning guide
 tests/           pytest on small synthetic fixtures (no real loan data)
 dashboard/       stage 05: Streamlit app (app.py; colours and fonts in theme.py)
 outputs/         figures and tables
