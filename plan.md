@@ -183,7 +183,6 @@ Default lean: **static Plotly HTML**, since the inputs are pre-aggregated and th
 ## 5. Write-up
 - Short README: question, data, definitions, 3-4 key findings, dashboard link.
 - US vs Australia notes: 30-year fixed loans and free refinancing (high prepayment), US mortgage insurance vs LMI, no APRA serviceability buffer.
-- Flag AI-assisted parts as usual.
 
 ---
 

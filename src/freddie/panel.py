@@ -123,7 +123,7 @@ def default_flag_absorbing(df):
         A sorted copy of ``df`` with a 0/1 ``default_flag_absorbing`` column.
     """
     
-    df = df.sort_values(['loan_id', 'mob'])   # mob, not loan_age (Edited by AI)
+    df = df.sort_values(['loan_id', 'mob'])   # mob, not loan_age
     
     df['default_flag_absorbing'] = df.groupby('loan_id')['default_flag'].cummax()
     
@@ -210,7 +210,7 @@ def summarise_loans(df):
         - ``event_mob``: MOB of ``first_event``, NaN if open
     """
 
-    # Edited by AI: all event months use mob, not loan_age
+    # all event months use mob, not loan_age
     
     # last_mob
     
@@ -260,7 +260,7 @@ def summarise_loans(df):
 
 
 def add_cutoff_mob(loan_table, df):
-    """Add ``cutoff_mob``: the age each loan would be at the data cut-off. (Written by AI)
+    """Add ``cutoff_mob``: the age each loan would be at the data cut-off.
 
     The cut-off is the last reporting month in this year's performance file. A loan that paid
     off at MOB 20 has ``last_mob`` 20, but if the data runs for another 70 months its
@@ -326,7 +326,7 @@ def loss_code_exits_without_90dpd(df):
 
 
 def build_panel(perf_df, orig_df):
-    """Run every stage 01 step in order for one year. (Written by AI)
+    """Run every stage 01 step in order for one year.
 
     Labels the monthly history, then collapses it to one row per loan.
     This is the function ``run_all_years.py`` calls.
