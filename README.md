@@ -17,7 +17,15 @@ docs/            plain-English walkthroughs of each stage's logic
 tests/           pytest on small synthetic fixtures (no real loan data)
 dashboard/       stage 05: Streamlit app (app.py; colours and fonts in theme.py)
 outputs/         figures and tables
+excel/           practice workbook: the same method in Excel formulas, on made-up loans
 ```
+
+## Explaining it, and doing it in Excel
+
+- [docs/INTERVIEW_GUIDE.md](docs/INTERVIEW_GUIDE.md): the financial concepts, caveats, project set-up and
+  likely interview questions with model answers.
+- [docs/EXCEL_RECIPE.md](docs/EXCEL_RECIPE.md): the analysis step by step in Excel, with
+  [a practice workbook](excel/vintage_analysis_practice.xlsx).
 
 ## Setup
 
